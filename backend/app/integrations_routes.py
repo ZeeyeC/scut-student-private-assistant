@@ -1,49 +1,22 @@
 """Explicit per-owner connector configuration; no credential-bearing responses."""
 
 import asyncio
-from uuid import NAMESPACE_URL, uuid5
+
 from fastapi import APIRouter, Depends, Header, Request
-from pydantic import Field
-from app import memories, store
+
+from app import memories, search_settings, store
 from app.contracts import StrictModel
-from app.db import Resource
-from app.web_research import validate_search_endpoint
+from app.db_sessions import sqlite_transaction
+from app.search_providers import SearchHealthStatus
+from app.search_settings import SearchWrite, preferences
 
 
 class SemanticWrite(StrictModel):
     enabled: bool
 
 
-class SearchWrite(StrictModel):
-    endpoint: str = Field(default="", max_length=2048)
-
-
 class Empty(StrictModel):
     pass
-
-
-async def preferences(db, owner, create=False):
-    ident = str(uuid5(NAMESPACE_URL, "assistant-integrations:" + owner))
-    r = await db.get(Resource, ident)
-    if r is None and create:
-        r = Resource(
-            id=ident,
-            owner_id=owner,
-            kind="integration_settings",
-            data={"semantic_enabled": False, "search_endpoint": None},
-        )
-        db.add(r)
-        await db.flush()
-    return r
-
-
-async def search_endpoint(db, owner, config):
-    r = await preferences(db, owner)
-    return (
-        r.data.get("search_endpoint")
-        if r and r.data.get("search_endpoint") is not None
-        else config.search_endpoint
-    )
 
 
 async def semantic_enabled(db, owner):
@@ -57,13 +30,12 @@ def integrations_router(config, get_db, current_user):
     @router.get("")
     async def status(request: Request, user=Depends(current_user), db=Depends(get_db)):
         owner = str(user.id)
-        endpoint = await search_endpoint(db, owner, config)
         return {
             "semantic": {
                 **await request.app.state.semantic_index.status(),
                 "enabled": await semantic_enabled(db, owner),
             },
-            "search": {"configured": bool(endpoint), "endpoint": endpoint},
+            "search": (await search_settings.read(db, config, owner)).status(),
         }
 
     @router.put("/semantic")
@@ -111,34 +83,36 @@ def integrations_router(config, get_db, current_user):
 
         return await store.mutate(db, str(user.id), "semantic-prepare", key, {}, op)
 
-    @router.post("/search/test")
+    @router.post("/search/test", response_model=list[SearchHealthStatus])
     async def test_search(
-        body: SearchWrite, user=Depends(current_user), db=Depends(get_db)
+        body: Empty, request: Request, user=Depends(current_user), db=Depends(get_db)
     ):
-        from app.web_research import search_web
-
-        endpoint = validate_search_endpoint(body.endpoint)
+        settings = await search_settings.read(db, config, str(user.id))
         await db.commit()
-        result = await search_web("连接测试", endpoint)
-        return {"connected": True, "provider": result["provider"]}
+        return await request.app.state.web_search.health(settings.keys)
 
     @router.put("/search")
     async def search(
         body: SearchWrite,
+        request: Request,
         key: str = Header(alias="Idempotency-Key"),
         user=Depends(current_user),
         db=Depends(get_db),
     ):
-        endpoint = validate_search_endpoint(body.endpoint)
+        owner = str(user.id)
 
         async def op():
-            r = await preferences(db, str(user.id), True)
-            r.data = {**r.data, "search_endpoint": endpoint}
-            r.revision += 1
-            return {"configured": bool(endpoint), "endpoint": endpoint}
+            saved = await search_settings.update(db, config, owner, body)
+            request.app.state.web_search.invalidate(owner)
+            return saved.status()
 
-        return await store.mutate(
-            db, str(user.id), "search-settings", key, body.model_dump(), op
+        result = await store.mutate(
+            db, owner, "search-provider-settings", key, body.receipt_payload(), op
         )
+        await db.commit()
+        if body.changes():
+            async with sqlite_transaction(request.app.state.sessions) as cleanup_db:
+                await search_settings.prune_old_keys(cleanup_db, config, owner)
+        return result
 
     return router

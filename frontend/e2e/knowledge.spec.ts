@@ -27,9 +27,38 @@ test('settings show truthful optional semantic/search status, no automatic model
  await expect(page.getByText('未就绪（当前回退为关键词检索）',{exact:false})).toBeVisible();expect(prepares).toBe(0);
  await expect(page.getByText(/zotero/i)).toHaveCount(0);
  expect(retiredRequests).toEqual([]);
- await page.getByLabel('检索服务端点（URL）').fill('http://127.0.0.1:8888');await page.getByRole('button',{name:'保存检索地址'}).click();
- await expect(page.getByText('外部检索地址已更新')).toBeVisible();
- await page.getByLabel('检索服务端点（URL）').fill('');await page.getByRole('button',{name:'保存检索地址'}).click();await expect.poll(()=>page.request.get('/api/integrations').then(r=>r.json()).then(r=>r.search.configured)).toBe(false);
+ await expect(page.getByLabel('启用联网搜索')).toBeChecked();
+ await expect(page.getByText('检索服务端点（URL）', {exact:true})).toHaveCount(0);
+ await expect(page.getByLabel('Exa Key', {exact:true})).not.toBeVisible();
+ await page.getByText('Search API Key（可选）', {exact:true}).click();
+ await page.getByLabel('Exa Key', {exact:true}).fill('fixture-search-key');
+ await page.getByRole('button',{name:'保存搜索密钥'}).click();
+ await expect(page.getByText('搜索密钥已更新')).toBeVisible();
+ await expect(page.getByLabel('Exa Key', {exact:true})).toHaveValue('');
+ await expect(page.getByRole('button', {name:'移除 Exa Key'})).toBeVisible();
+
+ let tests=0;
+ await page.route('**/api/integrations/search/test', route => {
+   tests++;
+   expect(route.request().postDataJSON()).toEqual({});
+   return route.fulfill({json:[{provider:'exa_public',ok:true,latency_ms:15,reason:'ok'}]});
+ });
+ expect(tests).toBe(0);
+ await page.getByRole('button',{name:'测试搜索连通性'}).click();
+ await expect(page.getByText('免 Key Exa：正常（15 ms）')).toBeVisible();
+ expect(tests).toBe(1);
+
+ await page.getByRole('button', {name:'移除 Exa Key'}).click();
+ await page.getByRole('button',{name:'保存搜索密钥'}).click();
+ await expect(page.getByRole('button', {name:'移除 Exa Key'})).toHaveCount(0);
+ const searchToggle = page.getByLabel('启用联网搜索');
+ await searchToggle.click();
+ await expect(searchToggle).not.toBeChecked();
+ await expect.poll(()=>page.request.get('/api/integrations').then(r=>r.json()).then(r=>r.search.enabled)).toBe(false);
+ await page.reload();
+ await page.getByRole('button',{name:'设置',exact:true}).click();
+ await page.getByRole('button',{name:'模型连接',exact:true}).click();
+ await expect(page.getByLabel('启用联网搜索')).not.toBeChecked();
 });
 
 test('lost response for a reused source recovers the exact new operation',async({page})=>{

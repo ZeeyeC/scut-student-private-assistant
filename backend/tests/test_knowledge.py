@@ -125,27 +125,29 @@ def test_source_delete_epoch_and_replay(tmp_path):
         assert c.get("/api/knowledge/sources/" + r["id"]).status_code == 404
 
 
-def test_search_connection_test_reports_real_status_without_persisting(
-    tmp_path, monkeypatch
-):
-    from app import web_research
+def test_search_connection_test_reports_current_providers_without_saving(tmp_path, monkeypatch):
+    from app import search_providers
 
     with make_client(tmp_path) as c:
         h = register_login(c)
+        seen = []
 
-        async def fake(query, endpoint):
-            assert endpoint == "http://127.0.0.1:8888" and query == "连接测试"
-            return {"items": [], "provider": "SearXNG"}
+        async def public_search(self, query, *, site=None, max_results=5):
+            seen.append((self.name, query, site, max_results))
+            return search_providers.SearchResponse(provider=self.name, query=query)
 
-        monkeypatch.setattr(web_research, "search_web", fake)
-        result = c.post(
-            "/api/integrations/search/test",
-            json={"endpoint": "http://127.0.0.1:8888"},
-            headers=h,
-        )
+        monkeypatch.setattr(search_providers.ExaPublicProvider, "search", public_search)
+        original = c.get("/api/integrations").json()["search"]
+        assert not seen
+        result = c.post("/api/integrations/search/test", json={}, headers=h)
         assert result.status_code == 200, result.text
-        assert result.json()["connected"] is True
-        assert not c.get("/api/integrations").json()["search"]["configured"]
+        assert seen == [("exa_public", "campus library", None, 1)]
+        statuses = result.json()
+        assert statuses[0]["provider"] == "exa_public" and statuses[0]["reason"] == "ok"
+        assert {s["provider"]: s["reason"] for s in statuses[1:]} == {
+            "bocha": "unconfigured", "tavily": "unconfigured", "exa_key": "unconfigured"
+        }
+        assert c.get("/api/integrations").json()["search"] == original
 
 
 def test_data_clear_invalidates_inflight_document_parse(tmp_path, monkeypatch):

@@ -120,6 +120,8 @@ test('chat fills only the explicitly answered task deadline, leaving the other o
  await page.getByLabel('给助手的消息').fill('第一项2026年11月6日20:00，第二项暂不填');await page.getByRole('button',{name:'发送',exact:true}).click();
  await expect.poll(()=>page.request.get('/api/drafts').then(r=>r.json()).then(ds=>ds.find((d:any)=>d.data.draft_kind==='assignment').data.payload.items[0].due_at)).toBe('2026-11-06T20:00:00+08:00');
  const draft=(await page.request.get('/api/drafts').then(r=>r.json())).find((d:any)=>d.data.draft_kind==='assignment');expect(draft.data.payload.items[1].due_at).toBeNull();
+ await expect(review.getByRole('listitem').first()).toContainText(/截止 2026\/11\/6/);
+ await expect(review.getByRole('listitem').nth(1)).toContainText('未填写截止日期');
  await review.getByRole('button',{name:'确认保存 2 项',exact:true}).click();await expect.poll(()=>page.request.get('/api/tasks').then(r=>r.json()).then(ts=>ts.length)).toBe(2);
 });
 

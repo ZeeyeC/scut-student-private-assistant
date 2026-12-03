@@ -34,7 +34,7 @@
 ## 2.7 新增能力
 
 - 助手可发送PDF、Word、PPT、Excel和文本资料，保存来源并跨会话检索；任务仍经校对确认。
-- 读取公开网页，按需配置自己的SearXNG搜索服务，不额外打开日常浏览器页面。
+- 默认可用免 Key 的 Exa 公开搜索，并可读取公开网页正文。在「设置 → 模型连接」可关闭联网搜索、填写博查／Tavily／Exa Key，或测试渠道连通性。
 - 可选FastEmbed中文语义检索 + Qdrant本地索引；SQLite仍保存正式记忆，保留确认、遗忘和有效期机制。
 - [2.7使用与发布说明](docs/releases/Demo2.7.md) · [本版验收记录](docs/validation/demo2.7/README.md)。已独立构建并通过17项发布检查。
 

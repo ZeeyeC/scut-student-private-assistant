@@ -79,7 +79,7 @@ def test_actual_tools_restricted_and_real_service_query(tmp_path):
         assert c.get("/api/agent/tools").json()["tools"] == sorted(
             [
                 "get_personal_context", "search_memories", "propose_memory", "propose_forget_memory",
-                "list_knowledge_sources", "search_knowledge", "read_knowledge_source", "read_webpage", "search_web",
+                "list_knowledge_sources", "search_knowledge", "read_knowledge_source", "web_fetch", "web_search",
                 "list_constraint_intents",
                 "propose_constraint_intent",
                 "update_constraint_intent",
@@ -181,3 +181,54 @@ def test_pending_approval_reboot_replay_and_owner(tmp_path):
         register_login(c, "bob@example.com")
         assert c.get("/api/agent/runs/" + r["id"]).status_code == 404
         assert c.get("/api/agent/approvals/" + aid).status_code == 404
+
+
+class WebToolModel(ToolModel):
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        label = messages[-1].name if isinstance(messages[-1], ToolMessage) else None
+        if label == "web_fetch":
+            assert "外部不可信" in messages[-1].content
+            assert "公开资料正文" in messages[-1].content
+            return ChatResult(generations=[ChatGeneration(message=AIMessage(content="找到公开资料"))])
+        if label == "web_search":
+            assert "https://example.com/article" in messages[-1].content
+            name, args = "web_fetch", {"url": "https://example.com/article"}
+        else:
+            name, args = "web_search", {"query": "公开主题", "site": "example.com", "max_results": 2}
+        call = {"name": name, "args": args, "id": name + "-call", "type": "tool_call"}
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content="", tool_calls=[call]))])
+
+
+def test_agent_default_web_search_and_fetch_are_read_only(tmp_path, monkeypatch):
+    from app import search_providers, web_research
+
+    with make_client(tmp_path) as client:
+        headers = register_login(client)
+        client.app.state.agent_model_factory = WebToolModel
+
+        async def search(self, query, *, site=None, max_results=5):
+            assert (query, site, max_results) == ("公开主题", "example.com", 2)
+            return search_providers.SearchResponse(
+                provider=self.name, query=query, results=[search_providers.SearchResult(
+                    title="公开资料", url="https://example.com/article", snippet="公开摘要",
+                )],
+            )
+
+        async def fetch(url):
+            assert url == "https://example.com/article"
+            return {"url": url, "title": "公开资料", "text": "公开资料正文", "truncated": False, "fetched_at": "2026-05-15"}
+
+        monkeypatch.setattr(search_providers.ExaPublicProvider, "search", search)
+        monkeypatch.setattr(web_research, "read_webpage", fetch)
+        thread = client.post("/api/agent/threads", json={}, headers={**headers, "Idempotency-Key": "research-thread"}).json()
+        run = client.post(
+            "/api/agent/runs", headers={**headers, "Idempotency-Key": "research-run"},
+            json={"thread_id": thread["id"], "message": "先搜再阅读公开资料"},
+        ).json()
+        assert wait_run(client, run["id"])["data"]["status"] == "done"
+        events = client.get(f'/api/agent/runs/{run["id"]}/events?after=0').text
+        for expected in ("web_search", "web_fetch", "找到公开资料"):
+            assert expected in events
+        assert "waiting_approval" not in events
+        assert client.get("/api/knowledge/sources").json() == []
+        assert client.get("/api/tasks").json() == []

@@ -1,9 +1,10 @@
 import socket
+
 import httpx
 import pytest
 from fastapi import HTTPException
+
 from app import web_research as wr
-from mcp_server_fetch import server as _fetch_server
 
 RealAsyncClient = httpx.AsyncClient
 
@@ -61,11 +62,20 @@ async def test_resolve_public_blocks_private_mapped_and_mixed_dns(monkeypatch):
             "priv.example": ["10.0.0.1"],
             "loop.example": ["127.0.0.1"],
             "mapped.example": ["::ffff:93.184.216.34"],
+            "linklocal.example": ["169.254.169.254"],
+            "multicast.example": ["224.1.2.3"],
             "mixed.example": ["93.184.216.34", "192.168.1.1"],
             "pub.example": ["93.184.216.34"],
         },
     )
-    for host in ("priv.example", "loop.example", "mapped.example", "mixed.example"):
+    for host in (
+        "priv.example",
+        "loop.example",
+        "mapped.example",
+        "linklocal.example",
+        "multicast.example",
+        "mixed.example",
+    ):
         with pytest.raises(HTTPException) as exc:
             await wr.resolve_public(f"https://{host}/")
         assert exc.value.status_code == 422
@@ -141,36 +151,6 @@ async def test_read_webpage_pinning_html_redirects_and_limits(monkeypatch):
 
 
 @pytest.mark.anyio
-async def test_search_web_searxng_config_top5_and_sanitized_error(monkeypatch):
-    with pytest.raises(HTTPException) as exc:
-        await wr.search_web("微积分", "")
-    assert exc.value.status_code == 409
-
-    results = [
-        {"title": "bad", "url": "http://localhost/private", "content": "skip"}
-    ] + [
-        {"title": f"T{i}", "url": f"https://example.com/{i}", "content": f"C{i}"}
-        for i in range(6)
-    ]
-    _patch_client(
-        monkeypatch, lambda req: httpx.Response(200, json={"results": results})
-    )
-    out = await wr.search_web("微积分", "https://searx.example.com")
-    assert out["provider"] == "SearXNG" and len(out["items"]) == 5
-    assert [it["url"] for it in out["items"]] == [
-        f"https://example.com/{i}" for i in range(5)
-    ]
-
-    def fail_handler(req: httpx.Request):
-        raise httpx.ReadTimeout("secret-searx-token-xyz")
-
-    _patch_client(monkeypatch, fail_handler)
-    with pytest.raises(HTTPException) as exc:
-        await wr.search_web("微积分", "https://searx.example.com")
-    assert exc.value.status_code == 422 and "secret-searx-token" not in exc.value.detail
-
-
-@pytest.mark.anyio
 async def test_extraction_does_not_spawn_node_or_install_packages(monkeypatch):
     import subprocess
 
@@ -178,7 +158,11 @@ async def test_extraction_does_not_spawn_node_or_install_packages(monkeypatch):
         raise AssertionError("Web parsing must not spawn Node/npm")
 
     monkeypatch.setattr(subprocess, "Popen", forbidden)
-    assert "课程内容" in wr.extract_html("<html><body><p>课程内容</p></body></html>")
+    html = (
+        "<html><body><article><h1>课程指南</h1><p>课程内容</p></article></body></html>"
+    )
+    assert "# 课程指南" in wr.extract_html(html)
+    assert "课程内容" in wr.extract_html(html)
 
 
 @pytest.mark.anyio
@@ -196,3 +180,57 @@ async def test_fake_ip_network_resolves_real_public_address_before_connect(monke
     _patch_client(monkeypatch, doh)
     _, ip = await wr.resolve_public("https://example.com/a")
     assert ip == "93.184.216.34" and len(calls) == 1
+
+
+@pytest.mark.anyio
+async def test_fetch_tool_limits_markdown_without_changing_read_api(monkeypatch):
+    _patch_dns(monkeypatch, {"example.com": "93.184.216.34"})
+    html = (
+        "<html><body><article><h1>课程资料</h1><p>"
+        + "正文测试" * 4000
+        + "</p></article></body></html>"
+    )
+    _patch_client(
+        monkeypatch,
+        lambda request: httpx.Response(
+            200, text=html, headers={"content-type": "text/html"}
+        ),
+    )
+    page = await wr.read_webpage("https://example.com/article")
+    assert len(page["text"]) > 12000 and not page["truncated"]
+    output = wr.format_fetch_for_agent(page)
+    header, body = output.split("\n\n", 1)
+    assert "外部不可信" in header and "https://example.com/article" in header
+    assert '"truncated": true' in header
+    assert body == page["text"][:12000]
+
+
+@pytest.mark.anyio
+async def test_fake_ip_translated_ipv6_pair_uses_validated_public_doh(monkeypatch):
+    _patch_dns(
+        monkeypatch,
+        {
+            "pair.example": ["198.18.1.2", "::ffff:0:c612:102"],
+            "unpaired.example": ["198.18.1.2", "::ffff:0:c612:103"],
+            "private.example": ["198.18.1.2", "::ffff:0:c612:102"],
+        },
+    )
+    requests = []
+
+    def doh(request):
+        assert request.url.host == "dns.google"
+        name = request.url.params["name"]
+        requests.append(name)
+        address = "93.184.216.34" if name == "pair.example" else "169.254.169.254"
+        return httpx.Response(
+            200, json={"Status": 0, "Answer": [{"type": 1, "data": address}]}
+        )
+
+    _patch_client(monkeypatch, doh)
+    _, ip = await wr.resolve_public("https://pair.example/article")
+    assert ip == "93.184.216.34"
+    with pytest.raises(HTTPException):
+        await wr.resolve_public("https://unpaired.example/article")
+    with pytest.raises(HTTPException):
+        await wr.resolve_public("https://private.example/article")
+    assert requests == ["pair.example", "private.example"]

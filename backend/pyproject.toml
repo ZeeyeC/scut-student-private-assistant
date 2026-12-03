@@ -25,8 +25,8 @@ dependencies = [
   "markitdown[docx,pdf,pptx,xlsx]>=0.1,<0.2",
   "qdrant-client>=1.14,<2",
   "fastembed>=0.7,<1",
-  "mcp-server-fetch>=2026.10.10",
-  "httpx>=0.28,<1",
+  "httpx[socks]>=0.28,<1",
+  "trafilatura>=2.0,<3",
 ]
 
 [dependency-groups]

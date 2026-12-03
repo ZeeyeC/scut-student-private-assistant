@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { Button } from "./components/ui/button";
@@ -6,12 +6,33 @@ import "./research-settings.css";
 
 export type IntegrationsView = {
   semantic: { enabled: boolean; available: boolean; status: string; model: string; error?: string | null };
-  search: { endpoint: string; configured: boolean };
+  search: SearchSettings;
+};
+
+type KeyName = "bocha" | "tavily" | "exa";
+type ProviderName = "bocha" | "tavily" | "exa_key" | "exa_public";
+type SearchSettings = { enabled: boolean; providers: {provider: ProviderName; configured: boolean}[] };
+type KeyChanges = Partial<Record<KeyName, string | null>>;
+type HealthReason = "ok" | "unconfigured" | "timeout" | "rate_limited" | "auth_failed" | "network_error";
+type SearchHealthStatus = { provider: ProviderName; ok: boolean; latency_ms: number | null; reason: HealthReason };
+
+const keyFields: { key: KeyName; provider: ProviderName; label: string }[] = [
+  { key: "bocha", provider: "bocha", label: "博查 Key" },
+  { key: "tavily", provider: "tavily", label: "Tavily Key" },
+  { key: "exa", provider: "exa_key", label: "Exa Key" },
+];
+const providerLabels: Record<ProviderName, string> = {
+  bocha: "博查", tavily: "Tavily", exa_key: "Exa Key", exa_public: "免 Key Exa",
+};
+const healthLabels: Record<HealthReason, string> = {
+  ok: "正常", unconfigured: "未配置", timeout: "连接超时", rate_limited: "请求受限",
+  auth_failed: "认证失败", network_error: "连接失败",
 };
 
 export function ResearchSettings() {
   const qc = useQueryClient(), keys = useRef(new Map<string, string>());
-  const [endpoint, setEndpoint] = useState(""), [dirty, setDirty] = useState(false);
+  const [keyChanges, setKeyChanges] = useState<KeyChanges>({});
+  const [health, setHealth] = useState<SearchHealthStatus[]>([]);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
 
   const integrations = useQuery({
@@ -19,10 +40,6 @@ export function ResearchSettings() {
     queryFn: () => api<IntegrationsView>("/integrations"),
     refetchInterval: (q) => (q.state.data?.semantic.status === "preparing" ? 1500 : false),
   });
-
-  useEffect(() => {
-    if (integrations.data && !dirty) setEndpoint(integrations.data.search.endpoint ?? "");
-  }, [integrations.data, dirty]);
 
   const getKey = (sig: string) => {
     const k = keys.current.get(sig) ?? crypto.randomUUID();
@@ -49,6 +66,27 @@ export function ResearchSettings() {
 
   const sem = integrations.data?.semantic, search = integrations.data?.search;
   const isPreparing = sem?.status === "preparing";
+
+  function editKey(name: KeyName, value: string | null) {
+    keys.current.delete("search-keys");
+    setKeyChanges((current) => {
+      const next = { ...current };
+      if (value === "") delete next[name];
+      else next[name] = value;
+      return next;
+    });
+  }
+
+  async function saveSearch(enabled: boolean, key: string, credentials?: KeyChanges) {
+    await api<SearchSettings>("/integrations/search", {
+      method: "PUT",
+      headers: { "Idempotency-Key": key },
+      body: JSON.stringify({ enabled, keys: credentials }),
+    });
+    setHealth([]);
+    if (credentials) setKeyChanges({});
+  }
+
 
   return (
     <section className="card research-settings" aria-label="检索与语义扩展" style={{ maxWidth: "100%" }}>
@@ -93,28 +131,79 @@ export function ResearchSettings() {
             </div>
           </div>
           {search && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const next = endpoint.trim();
-                void act(
-                  `search-ep:${next}`,
-                  async (key) => {
-                    await api("/integrations/search", { method: "PUT", headers: { "Idempotency-Key": key }, body: JSON.stringify({ endpoint: next }) });
-                    setDirty(false);
-                  },
-                  "外部检索地址已更新",
-                );
-              }}
-            >
-              <h3>外部联网检索接口</h3>
-              <p className="muted">当前状态：{search.configured ? "已配置外部检索服务" : "未配置（仅使用已入库资料与直接网页抓取）"}</p>
-              <label>
-                检索服务端点（URL）
-                <input value={endpoint} placeholder="https://..." disabled={busy} onChange={(e) => { setEndpoint(e.target.value); setDirty(true); }} />
+            <div className="web-search-settings">
+              <h3>联网搜索</h3>
+              <p className="muted">默认可使用免 Key 的 Exa。关闭联网搜索后，仍可读取和保存你指定的公开网页。</p>
+              <label className="research-semantic-toggle">
+                <input
+                  type="checkbox"
+                  checked={search.enabled}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const enabled = event.target.checked;
+                    void act(`search-enabled:${enabled}`, (key) => saveSearch(enabled, key));
+                  }}
+                />
+                <span>启用联网搜索</span>
               </label>
-              <div className="memory-actions"><Button variant="outline" disabled={busy}>保存检索地址</Button><Button type="button" variant="outline" disabled={busy||!endpoint.trim()} onClick={()=>void act('search-test:'+endpoint,async(key)=>{await api('/integrations/search/test',{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify({endpoint:endpoint.trim()})});},'搜索连接正常')}>测试连接</Button></div>
-            </form>
+              <details>
+                <summary>Search API Key（可选）</summary>
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void act("search-keys", (key) => saveSearch(search.enabled, key, keyChanges), "搜索密钥已更新");
+                  }}
+                >
+                  {keyFields.map(({ key, provider, label }) => {
+                    const configured = search.providers.some((entry) => entry.provider === provider && entry.configured);
+                    return (
+                      <div className="web-search-key" key={key}>
+                        <label>
+                          {label}
+                          <input
+                            type="password"
+                            autoComplete="off"
+                            maxLength={4096}
+                            value={keyChanges[key] ?? ""}
+                            onChange={(event) => editKey(key, event.target.value)}
+                            disabled={busy}
+                            placeholder={configured ? "已配置" : "未配置"}
+                          />
+                        </label>
+                        {configured && keyChanges[key] !== null && (
+                          <Button type="button" variant="outline" disabled={busy} onClick={() => editKey(key, null)}>
+                            移除 {label}
+                          </Button>
+                        )}
+                        {keyChanges[key] === null && <span className="muted">保存后移除</span>}
+                      </div>
+                    );
+                  })}
+                  <Button variant="outline" disabled={busy || Object.keys(keyChanges).length === 0}>保存搜索密钥</Button>
+                </form>
+              </details>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  setHealth([]);
+                  void act("search-test", async () => {
+                    setHealth(await api<SearchHealthStatus[]>("/integrations/search/test", { method: "POST", body: "{}" }));
+                  });
+                }}
+              >测试搜索连通性</Button>
+              {health.length > 0 && (
+                <ul aria-live="polite" aria-label="搜索连通性">
+                  {health.map(({ provider, reason, latency_ms }) => (
+                    <li key={provider}>
+                      {providerLabels[provider]}：{healthLabels[reason]}
+                      {latency_ms !== null && `（${Math.round(latency_ms)} ms）`}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
         </div>
       )}

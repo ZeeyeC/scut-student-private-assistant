@@ -112,7 +112,13 @@ def knowledge_checks(get, request):
     )
     assert result["items"]
     status = get("/integrations")
-    assert not status["search"]["configured"]
+    assert status["search"]["enabled"] is True
+    assert status["search"]["providers"] == [
+        {"provider": "bocha", "configured": False},
+        {"provider": "tavily", "configured": False},
+        {"provider": "exa_key", "configured": False},
+        {"provider": "exa_public", "configured": True},
+    ]
     assert status["semantic"]["available"] is False
     assert not get("/tasks") or all(s["kind"] == "task" for s in get("/tasks"))
     request(

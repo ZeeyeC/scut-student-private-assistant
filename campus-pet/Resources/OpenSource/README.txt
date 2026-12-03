@@ -1,6 +1,5 @@
-课间2.7新增组件：MarkItDown(MIT)、MCP Server Fetch(MIT)、Qdrant Client(Apache-2.0)、FastEmbed(Apache-2.0)、ONNX Runtime(MIT)、Tokenizers(Apache-2.0)、Magika(Apache-2.0)。锁定版本见backend/uv.lock。FastEmbed模型BAAI/bge-small-zh-v1.5按需下载，不在App中包含权重，模型许可MIT。组件代码/模型许可分别保留。
+课间2.7新增组件：MarkItDown(MIT)、Qdrant Client(Apache-2.0)、FastEmbed(Apache-2.0)、ONNX Runtime(MIT)、Tokenizers(Apache-2.0)、Magika(Apache-2.0)。锁定版本见backend/uv.lock。FastEmbed模型BAAI/bge-small-zh-v1.5按需下载，不在App中包含权重，模型许可MIT。组件代码/模型许可分别保留。
 https://github.com/microsoft/markitdown
-https://github.com/modelcontextprotocol/servers
 https://github.com/qdrant/qdrant-client
 https://github.com/qdrant/fastembed
 https://github.com/microsoft/onnxruntime
@@ -14,3 +13,6 @@ https://github.com/remarkjs/react-markdown
 https://github.com/remarkjs/remark-gfm
 https://github.com/remarkjs/remark-math
 https://github.com/KaTeX/KaTeX
+
+网页正文提取使用 Trafilatura（Apache-2.0）。锁定版本及其许可证见随冻结后端打包的 Python 分发元数据。
+https://github.com/adbar/trafilatura

@@ -138,6 +138,7 @@ def create_app(config=None):
             if hasattr(app.state.gateway, "aclose"):
                 await app.state.gateway.aclose()
             await semantic_index.close()
+            await app.state.web_search.close()
             await engine.dispose()
             lock.unlink(missing_ok=True)
 
@@ -151,11 +152,17 @@ def create_app(config=None):
             {k: error[k] for k in ("type", "loc", "msg") if k in error}
             for error in exc.errors()
         ]
+        if request.url.path == "/api/integrations/search":
+            # Field names are user-controlled in malformed credential requests.
+            detail = "联网搜索设置格式无效"
         return JSONResponse({"detail": detail}, status_code=422)
 
     app.state.config, app.state.sessions = config, sessions
     app.state.gateway = ModelGateway(config)
     app.state.semantic_index = semantic_index
+    from app.search_service import SearchService
+
+    app.state.web_search = SearchService()
 
     async def get_db():
         # SQLite serializes short business transactions, including replay checks.
@@ -323,7 +330,7 @@ def create_app(config=None):
     from app.integrations_routes import integrations_router
     app.include_router(knowledge_router(config, get_db, current_user))
     from app.web_research import research_router
-    app.include_router(research_router(config, get_db, current_user))
+    app.include_router(research_router(get_db, current_user))
     app.include_router(integrations_router(config, get_db, current_user))
     app.include_router(profile_router(get_db, current_user))
     app.include_router(goal_router(get_db, current_user))
