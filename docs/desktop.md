@@ -2,7 +2,7 @@
 
 ## 本项目现在怎么打开
 
-当前 Mac 日常使用请双击已发布版本目录中的`课间桌宠.app`，或使用`campus-pet/启动课间桌宠.command`。本轮整理后，本机固定入口为`/Users/czy/ProjectManagement/课间桌宠.app`，指向最新版。详见[桌宠说明](../campus-pet/README.md)。日常界面在独立App内，学校课表导入时按需打开Chrome/Edge。
+解压 Mac 应用 ZIP，将 `课间桌宠.app` 拖到「应用程序」并双击打开。详见[桌宠说明](../campus-pet/README.md)。日常界面在独立App内，学校课表导入时按需打开Chrome/Edge。
 
 下文保留原网页助手的开发初始化与独立打包说明，供源码开发和 Windows 构建使用；这些命令可能重新生成原网页助手包，不作为当前 Mac 的日常启动步骤。Windows 尚无本次实机/产物验收。
 
@@ -127,7 +127,7 @@ uv sync --project backend --locked --python 3.12 --group desktop
 uv run --project backend --no-sync python scripts/build-desktop.py
 ```
 
-PowerShell同样执行这两条命令。脚本构建正式前端、固定学校适配的WXT生产扩展，再用锁定的PyInstaller6.22.3打包；不复制个人.env、数据库或测试fixture。脚本同时生成对应ZIP；macOS使用ditto保留.app符号链接与权限，CI上传ZIP。`--skip-web`仅供明确已构建正式资源的开发验证。未触发CI、发布或推送。
+PowerShell同样执行这两条命令。脚本构建正式前端、固定学校适配的WXT生产扩展，再用锁定的PyInstaller6.22.3打包；不复制个人.env、数据库或测试fixture。脚本同时生成对应ZIP；macOS使用ditto保留.app符号链接与权限。`--skip-web`仅供明确已构建正式资源的开发验证。未触发CI、发布或推送。
 
 打包通过 `scripts/package-desktop.py` 兼容项目路径中的方括号，确保 PyInstaller 正确加载依赖收集规则；每次重新构建会清理生成的 `build/desktop` 分析缓存。
 
@@ -143,7 +143,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\test-initialize-
 python3 -m unittest discover -s scripts/tests -p 'test_initialize_macos.py'
 ```
 
-`.github/workflows/macos-initialization.yml` 在 Apple Silicon 和 Intel Mac 上编译桌宠原生可执行文件，并检查初始化脚本和桌宠启动入口。手动触发的 `Desktop native build` 仅在这两种 Mac 架构上通过首次初始化入口构建和自检原网页助手包，初始化时从 PATH 中移除开发工具以覆盖自动下载路径。
+`.github/workflows/macos-initialization.yml` 在 Apple Silicon 和 Intel Mac 上编译桌宠原生可执行文件，并检查初始化脚本。面向用户的 `课间桌宠.app` 和应用 ZIP 由[正式发布流程](releases/发布流程.md)构建。
 
 macOS独立运行自检：
 
