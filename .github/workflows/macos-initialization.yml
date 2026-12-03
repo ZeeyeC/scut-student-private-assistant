@@ -2,6 +2,9 @@ name: macOS initialization tests
 on:
   push:
     paths:
+      - 'campus-pet/Sources/**'
+      - 'campus-pet/build.py'
+      - 'campus-pet/启动课间桌宠.command'
       - 'scripts/initialize-macos.sh'
       - 'scripts/package-desktop.py'
       - 'scripts/build-desktop.py'
@@ -10,6 +13,9 @@ on:
       - '.github/workflows/macos-initialization.yml'
   pull_request:
     paths:
+      - 'campus-pet/Sources/**'
+      - 'campus-pet/build.py'
+      - 'campus-pet/启动课间桌宠.command'
       - 'scripts/initialize-macos.sh'
       - 'scripts/package-desktop.py'
       - 'scripts/build-desktop.py'
@@ -27,6 +33,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check system shell syntax
-        run: /bin/bash -n scripts/initialize-macos.sh
+        run: |
+          /bin/bash -n scripts/initialize-macos.sh
+          /bin/bash -n "campus-pet/启动课间桌宠.command"
+      - name: Compile the native Mac app executable
+        run: |
+          xcrun swiftc -swift-version 5 -O -target "$(uname -m)-apple-macosx13.0" \
+            -framework AppKit -framework WebKit campus-pet/Sources/*.swift \
+            -o "$RUNNER_TEMP/CampusPet"
       - name: Exercise initialization with isolated fixtures
         run: python3 -m unittest discover -s scripts/tests -p 'test_initialize_macos.py'

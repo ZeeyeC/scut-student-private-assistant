@@ -137,13 +137,13 @@ PowerShell同样执行这两条命令。脚本构建正式前端、固定学校�
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\test-initialize-windows.ps1
 ```
 
-`.github/workflows/windows-initialization.yml` 在 Windows PowerShell 5.1 中运行这些测试。Mac 初始化测试使用 Python 标准库，测试目录均为临时合成资料，不联网：
+`.github/workflows/windows-initialization.yml` 仅在手动触发时使用 Windows PowerShell 5.1 运行这些测试。Mac 初始化测试使用 Python 标准库，测试目录均为临时合成资料，不联网：
 
 ```sh
 python3 -m unittest discover -s scripts/tests -p 'test_initialize_macos.py'
 ```
 
-`.github/workflows/macos-initialization.yml` 配置 Apple Silicon 和 Intel runner 运行脚本测试。手动触发的 `Desktop native build` 在 Mac 和 Windows 上均使用首次初始化入口执行原生构建及桌面自检，并移除 PATH 中的开发工具以覆盖自动下载路径。
+`.github/workflows/macos-initialization.yml` 在 Apple Silicon 和 Intel Mac 上编译桌宠原生可执行文件，并检查初始化脚本和桌宠启动入口。手动触发的 `Desktop native build` 仅在这两种 Mac 架构上通过首次初始化入口构建和自检原网页助手包，初始化时从 PATH 中移除开发工具以覆盖自动下载路径。
 
 macOS独立运行自检：
 
