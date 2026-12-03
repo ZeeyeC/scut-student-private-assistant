@@ -185,9 +185,6 @@ campus_build_project() (
     campus_run_step '[3/3] Checking the packaged application' \
         env PATH=/usr/bin:/bin:/usr/sbin:/sbin \
         "$root/dist/desktop/课间助手.app/Contents/MacOS/CampusCompanion" --help
-    campus_run_step '[3/3] Checking bundled time tools' \
-        env PATH=/usr/bin:/bin:/usr/sbin:/sbin \
-        "$root/dist/desktop/课间助手.app/Contents/MacOS/CampusCompanion" --time-mcp </dev/null
     campus_settings "$root"
     rm -f "$root/.tools/macos-build-incomplete"
     printf 'Initialization complete. Configure your own model connection in Settings.\n'

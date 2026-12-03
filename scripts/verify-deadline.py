@@ -130,7 +130,7 @@ def main():
                 json.dumps(
                     {
                         "status": "PASS",
-                        "source": "configured real model + Deep Agents + official Time MCP",
+                        "source": "configured real model + Deep Agents + native clock",
                         "model": cfg.text_model,
                         "tools": names,
                         "approved_deadline": target.isoformat(),

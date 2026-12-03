@@ -14,7 +14,7 @@
 | 回答排版 | assistant-ui Markdown、remark-gfm、remark-math/rehype-katex、KaTeX | Markdown表格/代码块和本地数学公式 |
 | 本机后端 | Python 3.12、FastAPI、Uvicorn、Pydantic | 业务API、数据校验、同源界面服务和SSE事件流 |
 | 数据与迁移 | SQLite、SQLAlchemy异步ORM、aiosqlite、Alembic | 课程、任务、档案、记忆的持久化及事务/版本/幂等控制 |
-| Agent | Deep Agents、LangChain、LangGraph、MCP时间工具 | 工具调用、审批与恢复、对话上下文、实际日期查询 |
+| Agent | Deep Agents、LangChain、LangGraph、原生时间工具 | 工具调用、审批与恢复、对话上下文、实际日期查询 |
 | 浏览器扩展 | WXT、TypeScript、Manifest V3、DOMPurify | Chrome/Edge学校课表捕获、清理与导入桥接 |
 | 图片与文档 | Pillow、pypdfium2、pypdf、pandas、lxml、视觉模型网关 | 图像/PDF处理、表格解析和可配置模型的结构化提取 |
 | 验证与打包 | pytest、Vitest、Playwright、原生Swift检查、PyInstaller | 自动化回归、原生验收、独立App与源码归档 |
@@ -141,7 +141,7 @@ npm --prefix extension ci
 4. 拆解步骤，校对预计分钟、依赖和完成标准后保存。在“今日”生成未来 7 天草稿，再确认计划；未安排事项显示原因。
 5. 在“助手”聊天；数据库写入需要真实批准。刷新和重启后可恢复待确认会话；异常中断不会自动重做付费识别或写入。
 
-[运行与部署](docs/run-and-deploy.md) · [验收流程](docs/acceptance.md) · [版本与 SDK 决策](docs/decisions.md)
+[运行与部署](docs/run-and-deploy.md) · [验收流程](docs/acceptance.md) · [本机时间与外部扩展](docs/local-time.md) · [版本与 SDK 决策](docs/decisions.md)
 
 ## 验证
 

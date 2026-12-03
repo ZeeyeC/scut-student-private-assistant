@@ -11,7 +11,7 @@ runtime_file = root / "campus-pet/build/service-build.json"
 runtime_file.parent.mkdir(parents=True, exist_ok=True)
 runtime_file.write_text(json.dumps(runtime), encoding="utf-8")
 metadata = []
-for name in ("deepagents", "langchain", "langchain-core", "langchain-openai", "langgraph", "langgraph-prebuilt", "langgraph-checkpoint", "langgraph-checkpoint-sqlite", "langgraph-sdk", "fastapi-users", "mcp-server-time", "langchain-mcp-adapters", "mcp", "markitdown", "mcp-server-fetch", "qdrant-client", "fastembed", "onnxruntime", "tokenizers", "magika"):
+for name in ("deepagents", "langchain", "langchain-core", "langchain-openai", "langgraph", "langgraph-prebuilt", "langgraph-checkpoint", "langgraph-checkpoint-sqlite", "langgraph-sdk", "fastapi-users", "langchain-mcp-adapters", "mcp", "markitdown", "mcp-server-fetch", "qdrant-client", "fastembed", "onnxruntime", "tokenizers", "magika"):
     metadata += copy_metadata(name, recursive=True)
 data = [(str(root / "frontend" / "dist"), "frontend/dist"), (str(root / "backend" / "alembic.ini"), "backend"), (str(root / "backend" / "migrations"), "backend/migrations"), (str(root / "config" / "scut-undergraduate-2026-10-14.json"), "config"), (str(root / "extension" / ".output" / "chrome-mv3"), "extension/.output/chrome-mv3")]
 data.append((str(runtime_file), "."))

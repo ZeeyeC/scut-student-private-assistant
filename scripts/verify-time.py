@@ -1,6 +1,5 @@
 """Billable real-model probe, synthetic timetable/history in an isolated database."""
 
-import asyncio
 import json
 import sys
 import tempfile
@@ -16,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from app.agent import student_agent
 from app.config import Config
 from app.main import create_app
-from app.time_mcp import current_time
+from app.clock import current_time
 from tests.test_agent import ToolModel
 from tests.test_foundation import register_login
 
@@ -40,7 +39,7 @@ def main():
     cfg = Config()
     if not cfg.model_api_key or not cfg.text_model:
         raise SystemExit("external_input_required: configure model in the app")
-    clock = asyncio.run(current_time("Asia/Shanghai"))
+    clock = current_time("Asia/Shanghai")
     tomorrow = date.fromisoformat(clock["tomorrow"])
     with tempfile.TemporaryDirectory(prefix="campus-real-time-") as directory:
         root = Path(directory)
@@ -131,7 +130,7 @@ def main():
                 for call in m.tool_calls
             ]
             assert any(x["name"] == "get_current_time" for x in calls), (
-                "Real model did not call Time MCP tool"
+                "Real model did not call native clock tool"
             )
             assert any(
                 x["name"] == "list_course_occurrences"
@@ -151,7 +150,7 @@ def main():
                 json.dumps(
                     {
                         "status": "PASS",
-                        "source": "real model + official MCP + Deep Agents",
+                        "source": "real model + native clock + Deep Agents",
                         "today": clock["today"],
                         "tomorrow": tomorrow.isoformat(),
                         "reply": final.content,

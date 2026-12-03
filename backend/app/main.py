@@ -174,8 +174,10 @@ def create_app(config=None):
         current_user = selected_user_dependency(current_user, get_db)
         app.include_router(local_router(config, get_db, users, auth_backend))
         from app.local_tools import local_tools_router
+        from app.external_mcp_routes import external_mcp_router
 
         app.include_router(local_tools_router(config, current_user, get_db))
+        app.include_router(external_mcp_router(get_db, current_user))
         app.state.local_session_lock = asyncio.Lock()
     app.state.get_db, app.state.current_user = get_db, current_user
 

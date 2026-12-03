@@ -23,6 +23,22 @@ async function render(draft:Resource|undefined, conflict:unknown=report, failed=
 
 function approveTag(html:string) {return html.match(/<button[^>]*>批准并执行<\/button>/)?.[0] || '';}
 
+it('reviews the exact parameters and source of an external MCP action',async()=>{
+  const {AgentApproval, approvalOperation} = await import('./AgentApproval');
+  const action={name:'mcp_fixture_record',args:{draft_id:'remote-item',text:'发送给外部服务'}};
+  const request={...approval,data:{...approval.data,actions:[action]}};
+  const q=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:Infinity}}});
+  q.setQueryData(['approval','approval-1'],request);
+  const html=renderToStaticMarkup(createElement(QueryClientProvider,{client:q},createElement(AgentApproval,{id:'approval-1',runId:'run-1',onResume:()=>{}})));
+  q.clear();
+  expect(html).toContain('外部服务 fixture');
+  expect(html).toContain('发送给外部服务');
+  expect(html).toContain('remote-item');
+  expect(approveTag(html)).not.toContain(' disabled=');
+  expect(approvalOperation(request,'run-1','approve',[{action}],{}).body.decision).toBe('approve');
+  expect(()=>approvalOperation(request,'run-1','approve',[{action:{...action,args:{text:'已被修改'}}}],{})).toThrow();
+});
+
 it('blocks conflict fact batches before any request and keeps rejection available',async()=>{
   const {approvalOperation}=await import('./AgentApproval');
   const batch={...approval,data:{...approval.data,actions:[...approval.data.actions,{name:'set_task_status',args:{task_id:'task-1',revision:1,status:'completed'}}]}};

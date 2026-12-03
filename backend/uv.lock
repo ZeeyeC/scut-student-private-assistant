@@ -209,7 +209,6 @@ dependencies = [
     { name = "markitdown", extra = ["docx", "pdf", "pptx", "xlsx"] },
     { name = "mcp" },
     { name = "mcp-server-fetch" },
-    { name = "mcp-server-time" },
     { name = "pandas" },
     { name = "pillow" },
     { name = "pydantic-settings" },
@@ -249,7 +248,6 @@ requires-dist = [
     { name = "markitdown", extras = ["docx", "pdf", "pptx", "xlsx"], specifier = ">=0.1,<0.2" },
     { name = "mcp", specifier = ">=1.29,<2" },
     { name = "mcp-server-fetch", specifier = ">=2026.10.10" },
-    { name = "mcp-server-time", specifier = "==2026.10.10" },
     { name = "pandas" },
     { name = "pillow" },
     { name = "pydantic-settings" },
@@ -1387,21 +1385,6 @@ wheels = [
 ]
 
 [[package]]
-name = "mcp-server-time"
-version = "2026.10.10"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "mcp" },
-    { name = "pydantic" },
-    { name = "tzdata" },
-    { name = "tzlocal" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/e3/b4/fdf80a05297afb4053b5c5dc94dd4d165a034e2fc68a54953c2f40f1872c/mcp_server_time-2026.10.10.tar.gz", hash = "sha256:cf51f9abd0f9b071acbd9de70d50e2ca33976fc5749fe8041ea7944d104f4256", size = 83722, upload-time = "2026-10-11T02:41:52.475Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a2/ed/a4fed01271866397abcb8ca76f0f47a76e63122142ac177b99cc78e4e53b/mcp_server_time-2026.10.10-py3-none-any.whl", hash = "sha256:32983d5193af219359ccdac46c558bed75f9c930360e7437cc040a73984cc17c", size = 8462, upload-time = "2026-10-11T02:41:51.02Z" },
-]
-
-[[package]]
 name = "mmh3"
 version = "5.3.1"
 source = { registry = "https://pypi.org/simple" }
@@ -2374,18 +2357,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d9/68/f1b440335057bfce71b6e50a9d09445aa2ecbd08359a337976627b8409e7/tzdata-2026.5.tar.gz", hash = "sha256:8cc73c0a0bfca7dbfa59235d60b2eff82231dee33f53d206db1acd9173cfc0a7", size = 200404, upload-time = "2026-10-03T09:23:14.143Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/94/21/1e5995a1c920cce14e4bffae20c665ec10e7ed03ab25e006cd741092b718/tzdata-2026.5-py2.py3-none-any.whl", hash = "sha256:b683bd1b6659ddcd810ff02ad09ba821d4bf1065072805063eb35c49617905ac", size = 347996, upload-time = "2026-10-03T09:23:12.535Z" },
-]
-
-[[package]]
-name = "tzlocal"
-version = "5.4.4"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "tzdata", marker = "sys_platform == 'win32'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/81/5b/879b2f932adfa7a053c360d50bc896c977fa6426109185f7c12ebdd0cb9d/tzlocal-5.4.4.tar.gz", hash = "sha256:8dbb8660838688a7b6ba4fed31d18dedf842afb4d47ca050d6d891c2c15f3be4", size = 31170, upload-time = "2026-06-29T08:03:40.026Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/9e/a4/017a7a6cbe387d961a688ec31364ae60a5c4e22c96ae9921b79a947c855d/tzlocal-5.4.4-py3-none-any.whl", hash = "sha256:aae09f0126a8a86fa736be266eb4a471380d26a0de3bc14844e7821fee3e2a15", size = 18115, upload-time = "2026-06-29T08:03:38.666Z" },
 ]
 
 [[package]]

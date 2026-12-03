@@ -4,7 +4,6 @@ No school account and no model API call. Synthetic test data only.
 """
 
 import argparse
-import asyncio
 import http.client
 import http.cookiejar
 import json
@@ -18,8 +17,6 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
-
-from langchain_mcp_adapters.client import MultiServerMCPClient
 
 parser = argparse.ArgumentParser()
 parser.add_argument("executable", type=Path)
@@ -74,6 +71,26 @@ def wait_stopped():
     raise AssertionError("Bundle did not stop")
 
 
+def assert_no_service_children(pid):
+    if os.name == "nt":
+        powershell = Path(os.environ["SYSTEMROOT"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        children = subprocess.check_output(
+            [str(powershell), "-NoProfile", "-Command",
+             f"Get-CimInstance Win32_Process -Filter 'ParentProcessId = {pid}'"],
+            text=True,
+        ).strip()
+    else:
+        output = subprocess.check_output(["/bin/ps", "-axo", "ppid=,command="], text=True)
+        children = [
+            command
+            for line in output.splitlines()
+            if line.strip()
+            for parent, command in [line.strip().split(maxsplit=1)]
+            if int(parent) == pid
+        ]
+    assert not children, f"Default backend started child processes: {children}"
+
+
 if not stopped():
     raise SystemExit(
         "Port 5173 must be free; this verifier never stops someone else's service"
@@ -103,35 +120,6 @@ with tempfile.TemporaryDirectory(prefix="campus-bundle-verification-") as tempor
         else "/usr/bin:/bin"
     )
 
-    async def verify_bundled_clock():
-        before = datetime.now(ZoneInfo("Asia/Shanghai"))
-        client = MultiServerMCPClient(
-            {
-                "time": {
-                    "command": str(executable),
-                    "args": ["--time-mcp"],
-                    "transport": "stdio",
-                    "env": runtime_env,
-                }
-            },
-            handle_tool_errors=False,
-        )
-        async with asyncio.timeout(15):
-            tools = await client.get_tools()
-            clock = next(t for t in tools if t.name == "get_current_time")
-            blocks = await clock.ainvoke({"timezone": "Asia/Shanghai"})
-        value = json.loads(next(b["text"] for b in blocks if b["type"] == "text"))
-        after = datetime.now(ZoneInfo("Asia/Shanghai"))
-        assert (
-            before - timedelta(seconds=1)
-            <= datetime.fromisoformat(value["datetime"])
-            <= after
-        )
-        print(
-            "PASS: bundled official Time MCP over stdio without installed Python/Node"
-        )
-
-    asyncio.run(verify_bundled_clock())
     command = [str(executable), "--data-dir", str(root), "--no-browser"]
     running = False
     try:
@@ -203,11 +191,18 @@ with tempfile.TemporaryDirectory(prefix="campus-bundle-verification-") as tempor
         )["saved_ids"][0]
         task = request(f"/api/tasks/{task_id}")
         tool_names = request("/api/agent/tools")["tools"]
-        assert len(tool_names) == 18 and {
+        assert {
+            "get_current_time",
             "set_task_deadline",
             "set_assignment_draft_deadline",
             "resolve_academic_deadline",
         } <= set(tool_names)
+        assert not any(name.startswith("mcp_") for name in tool_names)
+        assert request("/api/local/external-mcp") == {
+            "revision": 0, "enabled": False, "servers": [],
+        }
+        service_pid = int((root / "data/campus.db.server.lock").read_text())
+        assert_no_service_children(service_pid)
         deadline = (
             (datetime.now(ZoneInfo("Asia/Shanghai")) + timedelta(days=1))
             .replace(hour=20, minute=0, second=0, microsecond=0)
@@ -244,6 +239,7 @@ with tempfile.TemporaryDirectory(prefix="campus-bundle-verification-") as tempor
             origin + "/*",
             "http://xsjw2018.jw.scut.edu.cn/*",
         }
+        assert_no_service_children(service_pid)
         original_pid = (root / "data/campus.db.server.lock").read_text()
         assert (
             subprocess.run(
@@ -286,7 +282,7 @@ with tempfile.TemporaryDirectory(prefix="campus-bundle-verification-") as tempor
         wait_stopped()
         running = False
         print(
-            "PASS: real native bundle, static GUI, bundled extension, no model key, local session, persistence, deadline update service/tool list, task/draft deletion and replay after restart, duplicate launch, cross-origin rejection, restart and graceful stop. No Python/Node on runtime PATH."
+            "PASS: real native bundle, no default MCP child processes, static GUI, bundled extension, no model key, local session, persistence, deadline update service/tool list, task/draft deletion and replay after restart, duplicate launch, cross-origin rejection, restart and graceful stop. No Python/Node on runtime PATH."
         )
     finally:
         if running and not stopped():

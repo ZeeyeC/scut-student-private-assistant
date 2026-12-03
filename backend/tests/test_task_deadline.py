@@ -16,7 +16,7 @@ from tests.test_foundation import make_client, register_login
 
 @pytest.fixture(autouse=True)
 def test_only_clock(monkeypatch):
-    async def clock(timezone):
+    def clock(timezone):
         return {
             "source": "test-only-clock",
             "timezone": timezone,
@@ -26,7 +26,7 @@ def test_only_clock(monkeypatch):
             "yesterday": "2026-10-14",
         }
 
-    monkeypatch.setattr("app.time_mcp.current_time", clock)
+    monkeypatch.setattr("app.clock.current_time", clock)
 
 
 class DeadlineModel(ToolModel):

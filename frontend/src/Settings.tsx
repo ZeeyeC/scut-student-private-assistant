@@ -13,6 +13,7 @@ import {
 } from "./CampusPresetSelector";
 import { AfterClassPreferences } from "./AfterClass";
 import {ResearchSettings} from "./ResearchSettings";
+import {ExternalMcpSettings} from "./ExternalMcpSettings";
 import {MemoryManager} from "./MemoryManager";
 import {PersonalProfile} from "./PersonalProfile";
 import {StudyTypes} from "./StudyTypes";
@@ -293,6 +294,7 @@ function SettingsContent({local,group}:{local:boolean;group:SettingsGroup}) {
       </form>}
       {group==='models'&&<>
       {local && <LocalSettings />}
+      {local && <ExternalMcpSettings />}
       <section className="card">
         <h2>连接状态</h2>
         <p>

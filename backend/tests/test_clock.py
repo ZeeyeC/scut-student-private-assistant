@@ -1,4 +1,4 @@
-"""Real local MCP protocol; frozen clock fixtures are explicitly test-only."""
+"""The native clock and its principal Agent consumers."""
 
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -11,21 +11,23 @@ from tests.test_agent import ToolModel, wait_run
 from tests.test_foundation import make_client, register_login
 
 
-@pytest.mark.asyncio
-async def test_real_official_mcp_clock_and_invalid_timezone():
-    from app.time_mcp import TimeUnavailable, current_time
+def test_native_clock_and_invalid_timezone():
+    from app.clock import TimeUnavailable, current_time
 
     before = datetime.now(ZoneInfo("Asia/Shanghai"))
-    result = await current_time("Asia/Shanghai")
+    result = current_time("Asia/Shanghai")
     after = datetime.now(ZoneInfo("Asia/Shanghai"))
     actual = datetime.fromisoformat(result["datetime"])
     assert before - timedelta(seconds=1) <= actual <= after
     assert result["timezone"] == "Asia/Shanghai"
     assert result["today"] == actual.date().isoformat()
+    assert result["yesterday"] == (actual.date() - timedelta(days=1)).isoformat()
+    assert actual.utcoffset() == timedelta(hours=8)
+    assert result["is_dst"] is False
     assert result["tomorrow"] == (actual.date() + timedelta(days=1)).isoformat()
-    assert result["source"] == "mcp-server-time"
-    with pytest.raises(TimeUnavailable, match="时间 MCP 查询失败"):
-        await current_time("Not/A_Zone")
+    assert result["source"] == "local-clock"
+    with pytest.raises(TimeUnavailable, match="本机时间查询失败"):
+        current_time("Not/A_Zone")
 
 
 class RelativeDateModel(ToolModel):
@@ -76,21 +78,26 @@ class RelativeDateModel(ToolModel):
 
 
 def test_timezone_midnight_stale_history_and_restart(tmp_path, monkeypatch):
-    from app import time_mcp
+    from app import clock as clock_service
 
+    def no_mcp(*args, **kwargs):
+        pytest.fail("Default Agent run should not launch or discover MCP servers")
+
+    monkeypatch.setattr("anyio.open_process", no_mcp)
+    monkeypatch.setattr("langchain_mcp_adapters.client.MultiServerMCPClient.get_tools", no_mcp)
     clock = {"today": "2026-10-15", "tomorrow": "2026-10-16"}
     zones = []
 
-    async def test_clock(timezone):
+    def test_clock(timezone):
         zones.append(timezone)
         return {
-            "source": "mcp-server-time",
+            "source": "local-clock",
             "timezone": timezone,
             "datetime": clock["today"] + "T23:59:59+09:00",
             **clock,
         }
 
-    monkeypatch.setattr(time_mcp, "current_time", test_clock)
+    monkeypatch.setattr(clock_service, "current_time", test_clock)
     model = RelativeDateModel()
     with make_client(tmp_path) as c:
         h = register_login(c)
@@ -176,14 +183,14 @@ def test_timezone_midnight_stale_history_and_restart(tmp_path, monkeypatch):
 
 
 def test_clock_failure_is_visible_and_model_does_not_guess(tmp_path, monkeypatch):
-    from app import time_mcp
+    from app import clock as clock_service
 
-    async def unavailable(timezone):
-        raise time_mcp.TimeUnavailable(
-            "本机时间 MCP 查询失败，未使用猜测日期。请重试。"
+    def unavailable(timezone):
+        raise clock_service.TimeUnavailable(
+            "本机本机时间查询失败，未使用猜测日期。请重试。"
         )
 
-    monkeypatch.setattr(time_mcp, "current_time", unavailable)
+    monkeypatch.setattr(clock_service, "current_time", unavailable)
     model = RelativeDateModel()
     with make_client(tmp_path) as c:
         h = register_login(c)
@@ -198,5 +205,5 @@ def test_clock_failure_is_visible_and_model_does_not_guess(tmp_path, monkeypatch
         ).json()
         result = wait_run(c, run["id"])
         assert result["data"]["status"] == "failed"
-        assert "时间 MCP 查询失败" in result["data"]["error"]
+        assert "本机时间查询失败" in result["data"]["error"]
         assert model.seen == []

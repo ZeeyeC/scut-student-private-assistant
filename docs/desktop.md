@@ -19,7 +19,7 @@
 1. 检查 `.app` 的可执行程序、Python 动态库、前端和扩展；已有完整产物时直接启动。
 2. 按 Mac 当前运行架构选择 Apple Silicon（arm64）或 Intel（x64）工具。优先复用 Node.js 22（至少 22.12）和 uv（至少 0.11.19）；缺少时从官方地址下载固定版本 Node.js 22.23.3、uv 0.11.19，并验证 SHA256 后解压到 `.tools/macos/`。
 3. uv 在 `.tools/macos/python/` 准备 Python 3.12，在项目 `backend/.venv/` 安装锁定依赖；缓存位于 `.tools/macos/uv-cache/`。只改变初始化子进程的环境，不修改系统 PATH 或 shell 配置。
-4. 调用已有 `scripts/build-desktop.py` 构建正式前端、华工扩展、当前架构的 `.app` 和 ZIP；以不含 Node/Python 的 PATH 执行程序 `--help` 及内置时间工具的空输入检查，确认打包程序能运行后才报告初始化成功。仅在 `.env` 缺失时从模板创建，不覆盖已有配置、个人数据或备份。
+4. 调用已有 `scripts/build-desktop.py` 构建正式前端、华工扩展、当前架构的 `.app` 和 ZIP；以不含 Node/Python 的 PATH 执行程序 `--help`，确认打包程序能运行后才报告初始化成功。仅在 `.env` 缺失时从模板创建，不覆盖已有配置、个人数据或备份。
 5. 成功后启动助手，macOS 扩展由启动器准备到 `~/Documents/课间/浏览器扩展`（访达“文稿”）；其他平台仍为 `desktop-extension/`。浏览器中首次“加载已解压的扩展程序”仍需本人操作。
 
 完整日志在 `.tools/macos-initialize.log`。下载失败自动重试三次；构建中断会留下未完成标记，下次重新执行命令继续初始化。系统文件锁防止并行构建，进程退出后自动释放，可直接重试。初始化不登录学校账号或调用模型。
@@ -151,6 +151,6 @@ macOS独立运行自检：
 backend/.venv/bin/python scripts/verify-desktop.py 'dist/desktop/课间助手.app/Contents/MacOS/CampusCompanion'
 ```
 
-自检要求5173空闲，使用临时资料和无Python/Node的PATH，验证静态GUI、扩展权限、无嵌入密钥、会话/设置持久化、重复启动、跨源拒绝、重启与正常停止；不访问学校或调用模型。Windows自检用 `backend\.venv\Scripts\python.exe` 和原生 `.exe` 路径；本机尚未执行Windows命令。
+自检要求5173空闲，使用临时资料和无Python/Node的PATH，验证默认无 MCP 子进程、静态GUI、扩展权限、无嵌入密钥、会话/设置持久化、重复启动、跨源拒绝、重启与正常停止；不访问学校或调用模型。Windows自检用 `backend\.venv\Scripts\python.exe` 和原生 `.exe` 路径；本机尚未执行Windows命令。
 
 macOS 升级到 2.5.6 后，旧扩展目录保留。若浏览器此前加载旧路径，请移除旧扩展，再从新目录加载一次；后续升级使用同一目录。不要将新目录随意移动或删除，否则浏览器无法继续加载。App 安装包已内置扩展，无需单独下载。

@@ -9,6 +9,9 @@ import {constraintInput} from './constraint-time';
 const labels:Record<string,string>={commit_import:'确认保存',commit_plan:'确认保存计划',set_task_status:'更新作业状态',set_task_deadline:'更新截止时间',delete_fixed_event:'删除固定事项'};
 const conflictKinds=new Set(['calendar_event','timetable','timetable_recognition','timetable_text','course_change']);
 type ApprovalAction={name:string;args:Record<string,any>};
+function externalServer(action:ApprovalAction) {
+  return /^mcp_([a-z][a-z0-9]{0,19})_[A-Za-z0-9_-]+$/.exec(action.name)?.[1];
+}
 type ConstraintPreview={windows:Resource[];affected_plans:Resource[];active_after_save:boolean};
 export type ApprovalEvidence={action:ApprovalAction;resource?:Resource;fetching?:boolean;error?:unknown;conflict?:ConflictReport;conflictFetching?:boolean;conflictError?:unknown;constraint?:ConstraintPreview;constraintFetching?:boolean;constraintError?:unknown};
 type Decision='approve'|'reject';
@@ -56,6 +59,7 @@ export function approvalOperation(approval:Resource,runId:string,decision:Decisi
     for(let i=0;i<evidence.length;i++) {
       const entry=evidence[i], action=actions[i] as ApprovalAction, resource=entry.resource;
       if(JSON.stringify(entry.action)!==JSON.stringify(action))throw new Error('待确认参数已变化，请刷新核对');
+      if(externalServer(action))continue;
       if(entry.fetching || entry.error || !resource)throw new Error('准确内容尚未读取，无法批准');
       if(resource.revision!==action.args.revision)throw new Error('内容版本已变化，请拒绝后重新提出请求');
       if(action.name==='delete_fixed_event') {
@@ -102,7 +106,7 @@ function ApprovalContent({id,runId,onResume}:ApprovalProps) {
   const approval=useQuery({queryKey:['approval',id],queryFn:()=>api<Resource>('/agent/approvals/'+id),refetchInterval:15000});
   const actions:ApprovalAction[]=Array.isArray(approval.data?.data.actions)?approval.data.data.actions:[];
   const sources=useQueries({queries:actions.map(action=>{
-    const [kind, target]=action.name==='delete_fixed_event'
+    const [kind, target]=externalServer(action) ? ['external-mcp',undefined] : action.name==='delete_fixed_event'
       ? ['fixed-events',action.args.event_id]
       : action.args.draft_id ? ['drafts',action.args.draft_id] : ['tasks',action.args.task_id];
     return {queryKey:[kind==='fixed-events'?'approval-fixed-event':kind==='drafts'?'approval-draft':'approval-task',target],queryFn:()=>api<Resource>(`/${kind}/${target}`),enabled:!!target,refetchInterval:15000};
@@ -145,7 +149,10 @@ function ApprovalContent({id,runId,onResume}:ApprovalProps) {
     {evidence.map((entry,i)=><div key={`${entry.action.name}:${entry.action.args.draft_id || entry.action.args.task_id || entry.action.args.event_id}:${i}`}>
       <h3>{labels[entry.action.name] || entry.action.name}</h3>
       {!!entry.error && <p role="alert">准确内容读取失败：{String(entry.error)}</p>}
-      {!entry.resource?<p role="status">正在读取准确内容…</p>:<>
+      {externalServer(entry.action)?<>
+        <p>批准后将以下参数发送给外部服务 {externalServer(entry.action)}。</p>
+        <pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{JSON.stringify(entry.action.args,null,2)}</pre>
+      </>:!entry.resource?<p role="status">正在读取准确内容…</p>:<>
         <p>当前内容版本 {entry.resource.revision} · 请求版本 {entry.action.args.revision}</p>
         {entry.resource.revision!==entry.action.args.revision && <p role="alert">内容版本已变化，请拒绝后重新提出请求。</p>}
         {entry.action.args.draft_id?<ApprovalDraft draft={entry.resource}/>:<ApprovalTask resource={entry.resource} args={entry.action.args} name={entry.action.name} timezone={settings.data?.data.timezone || 'Asia/Shanghai'}/>}

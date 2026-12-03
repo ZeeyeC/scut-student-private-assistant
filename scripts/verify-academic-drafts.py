@@ -98,7 +98,7 @@ def main():
                     json.dumps(
                         {
                             "status": "PASS",
-                            "source": "real configured model + Deep Agents + official Time MCP",
+                            "source": "real configured model + Deep Agents + native clock",
                             "tools": names,
                             "date_boundary": item["due_at"],
                             "draft_saved_without_manual_date_entry": True,
@@ -151,7 +151,7 @@ def main():
                 json.dumps(
                     {
                         "status": "PASS",
-                        "source": "real configured model + Deep Agents + official Time MCP",
+                        "source": "real configured model + Deep Agents + native clock",
                         "create_tools": created_tools,
                         "edit_tools": edited_tools,
                         "initial_boundaries": [

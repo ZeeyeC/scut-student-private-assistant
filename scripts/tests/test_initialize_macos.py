@@ -48,7 +48,7 @@ class MacInitializationTests(unittest.TestCase):
     def bundle(self):
         self.write(
             APP / "MacOS/CampusCompanion",
-            '#!/bin/bash\ncase "${1:-}" in --help|--time-mcp) exit 0;; esac\nprintf "%s\\n" "$@" > "$FIXTURE_ROOT/launched"\n',
+            '#!/bin/bash\ncase "${1:-}" in --help) exit 0;; esac\nprintf "%s\\n" "$@" > "$FIXTURE_ROOT/launched"\n',
             True,
         )
         self.write(APP / "Frameworks/libpython3.12.dylib")
@@ -100,7 +100,7 @@ if [ "$1" = 'run' ]; then
     if [ -f "$FIXTURE_ROOT/fail-build" ]; then exit 23; fi
     app="$FIXTURE_ROOT/dist/desktop/课间助手.app/Contents"
     mkdir -p "$app/MacOS" "$app/Frameworks" "$app/Resources/frontend/dist" "$app/Resources/extension/.output/chrome-mv3"
-    printf '#!/bin/bash\\ncase "${1:-}" in --help|--time-mcp) if [ -f "$FIXTURE_ROOT/fail-runtime" ]; then exit 29; fi; exit 0;; esac\\nprintf "%%s\\\\n" "$@" > "$FIXTURE_ROOT/launched"\\n' > "$app/MacOS/CampusCompanion"
+    printf '#!/bin/bash\\ncase "${1:-}" in --help) if [ -f "$FIXTURE_ROOT/fail-runtime" ]; then exit 29; fi; exit 0;; esac\\nprintf "%%s\\\\n" "$@" > "$FIXTURE_ROOT/launched"\\n' > "$app/MacOS/CampusCompanion"
     chmod +x "$app/MacOS/CampusCompanion"
     touch "$app/Frameworks/libpython3.12.dylib" "$app/Resources/frontend/dist/index.html" "$app/Resources/extension/.output/chrome-mv3/manifest.json"
 fi

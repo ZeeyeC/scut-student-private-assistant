@@ -122,7 +122,7 @@ def main():
                 json.dumps(
                     {
                         "status": "PASS",
-                        "source": "real configured model + Deep Agents + official Time MCP",
+                        "source": "real configured model + Deep Agents + native clock",
                         "text_events": len(deltas),
                         "draft": item,
                         "saved_tasks": 0,
