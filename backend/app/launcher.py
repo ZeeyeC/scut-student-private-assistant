@@ -331,10 +331,6 @@ def restore_pipe_streams():
 
 
 def main():
-    if sys.argv[1:] == ["--zotero-mcp"]:
-        restore_pipe_streams()
-        from app.zotero_worker import main as zotero_main
-        return zotero_main()
     if len(sys.argv) == 3 and sys.argv[1] == "--prepare-semantic":
         restore_pipe_streams()
         from app.semantic_index import prepare_worker

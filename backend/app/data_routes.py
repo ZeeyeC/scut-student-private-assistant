@@ -84,6 +84,12 @@ def data_router(get_db, current_user):
             for r in resources
         ):
             raise HTTPException(409, "图片正在识别，请等待结束后删除")
+        # Older desktop versions stored a per-user connector token outside SQLite.
+        secrets_dir = Path(request.app.state.config.agent_db_path).resolve().parent / ".connector-secrets"
+        legacy_credentials = secrets_dir / f"{user.id}.json"
+        if secrets_dir.is_symlink() or legacy_credentials.is_symlink():
+            raise HTTPException(422, "凭据路径不能是符号链接")
+        legacy_credentials.unlink(missing_ok=True)
         if hasattr(request.app.state, "semantic_index"):
             await request.app.state.semantic_index.clear_owner(str(user.id))
         checkpoint_ids = {r.id for r in resources if r.kind == "agent_thread"}
@@ -109,8 +115,6 @@ def data_router(get_db, current_user):
                     path.parent.parent.rmdir()
                 except OSError:
                     pass
-        from app.zotero_bridge import write_token
-        write_token(request.app.state.config, str(user.id), "")
         generations=db.info.get("data_generations",{})
         generations[str(user.id)]=generations.get(str(user.id),0)+1
         await db.execute(delete(Resource).where(Resource.owner_id == str(user.id)))

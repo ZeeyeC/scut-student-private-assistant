@@ -274,3 +274,17 @@ def test_failed_extension_install_preserves_previous_copy(tmp_path, monkeypatch,
         assert len(copies) == 1 and copies[0].read_text() == "old"
     else:
         assert (destination / "background.js").read_text() == "old"
+
+
+def test_frozen_child_restores_standard_pipes(monkeypatch):
+    import sys
+    from app import launcher
+
+    for name in ("stdin", "stdout", "stderr"):
+        monkeypatch.setattr(sys, name, None)
+    launcher.restore_pipe_streams()
+    assert (
+        sys.stdin.buffer is not None
+        and sys.stdout.buffer is not None
+        and sys.stderr.buffer is not None
+    )

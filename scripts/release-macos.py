@@ -177,7 +177,6 @@ def run_checks(project, stage, version):
                                   str(stage / "课间桌宠.app/Contents/Resources/service/CampusCompanion"),
                                   "--output", str(stage / "乙交互冻结检查.json")]),
     ]
-    commands.append(("frozen_zotero", [python, "scripts/verify-zotero-mcp.py", "--service", str(stage / "课间桌宠.app/Contents/Resources/service/CampusCompanion"), "--output", str(stage / "文献MCP冻结检查.json")]))
     commands.append(("frozen_handoff", [python, "scripts/verify-startup-handoff.py", "--app", str(stage / "课间桌宠.app"), "--output", str(stage / "启动交接冻结检查.json")]))
     results = {}
     for name, command in commands:

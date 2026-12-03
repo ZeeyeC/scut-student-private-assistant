@@ -18,9 +18,15 @@ test('documents stay local before send, source tools answer with citations, reta
  await page.getByRole('button',{name:'发送',exact:true}).click();await expect(page.locator('.message.assistant').last()).toContainText('微积分');expect(uploads).toBe(1);
 });
 test('settings show truthful optional semantic/search status, no automatic model download',async({page})=>{
+ const retiredRequests: string[] = [];
+ page.on('request', request => {
+   if (new URL(request.url()).pathname.startsWith('/api/zotero/')) retiredRequests.push(request.url());
+ });
  await enter(page);let prepares=0;page.on('request',r=>{if(r.url().endsWith('/semantic/prepare'))prepares++});
  await page.getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('button',{name:'模型连接',exact:true}).click();
  await expect(page.getByText('未就绪（当前回退为关键词检索）',{exact:false})).toBeVisible();expect(prepares).toBe(0);
+ await expect(page.getByText(/zotero/i)).toHaveCount(0);
+ expect(retiredRequests).toEqual([]);
  await page.getByLabel('检索服务端点（URL）').fill('http://127.0.0.1:8888');await page.getByRole('button',{name:'保存检索地址'}).click();
  await expect(page.getByText('外部检索地址已更新')).toBeVisible();
  await page.getByLabel('检索服务端点（URL）').fill('');await page.getByRole('button',{name:'保存检索地址'}).click();await expect.poll(()=>page.request.get('/api/integrations').then(r=>r.json()).then(r=>r.search.configured)).toBe(false);

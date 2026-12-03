@@ -12,7 +12,6 @@ import {
   type CampusPresetId,
 } from "./CampusPresetSelector";
 import { AfterClassPreferences } from "./AfterClass";
-import {ZoteroSettings} from "./ZoteroSettings";
 import {ResearchSettings} from "./ResearchSettings";
 import {MemoryManager} from "./MemoryManager";
 import {PersonalProfile} from "./PersonalProfile";
@@ -90,7 +89,7 @@ function SettingsContent({local,group}:{local:boolean;group:SettingsGroup}) {
     <>
       {group==='semester'&&<ImportBrowserSettings/>}
       {group==='data'&&<Button variant="outline" onClick={()=>window.dispatchEvent(new CustomEvent('campus-navigate',{detail:'课程资料'}))}>打开课程资料</Button>}
-      {group==='models'&&<><ResearchSettings/><ZoteroSettings/></>}
+      {group==='models'&&<ResearchSettings/>}
       {group==='preferences'&&<><PersonalProfile/><MemoryManager/></>}
       {group==='reminders'&&<><AfterClassPreferences/><ProactiveSettings/></>}
       {(group==='semester'||group==='preferences')&&<form

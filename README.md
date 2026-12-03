@@ -38,9 +38,9 @@
 - 可选FastEmbed中文语义检索 + Qdrant本地索引；SQLite仍保存正式记忆，保留确认、遗忘和有效期机制。
 - [2.7使用与发布说明](docs/releases/Demo2.7.md) · [本版验收记录](docs/validation/demo2.7/README.md)。已独立构建并通过17项发布检查。
 
-## 2.8 文献助手
+## 历史版本 2.8 的文献助手
 
-新增可选Zotero只读MCP连接，在设置→模型连接启用，支持文献检索、信息/全文、笔记和批注。默认关闭，内置本机连接服务，也可配置自己的远端MCP；不修改文献库。[使用说明](docs/releases/Demo2.8.md) · [验收进度](docs/validation/demo2.8/README.md)。已独立构建并通过18项发布检查。
+2.8 曾提供可选的 Zotero 只读连接。当前版本已移除内置连接。历史发布细节见[使用说明](docs/releases/Demo2.8.md)和[验收记录](docs/validation/demo2.8/README.md)。
 
 ## 2.8.1 启动交接修复
 
