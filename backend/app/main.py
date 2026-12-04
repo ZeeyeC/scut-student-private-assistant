@@ -11,6 +11,7 @@ from fastapi import Depends, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import store
@@ -46,6 +47,16 @@ def create_app(config=None):
     config = Config(**(config or {})) if not isinstance(config, Config) else config
     config.prepare()
     engine = create_async_engine(config.database_url, connect_args={"timeout": 30})
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def sqlite_pragmas(connection, _):
+        cursor = connection.cursor()
+        try:
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA secure_delete=ON")
+        finally:
+            cursor.close()
+
     from app.semantic_index import SemanticIndex
     semantic_index = SemanticIndex(Path(config.agent_db_path).parent / "knowledge-index")
     sessions = async_sessionmaker(engine, expire_on_commit=False, info={"semantic_index": semantic_index, "data_generations": {}})
@@ -82,6 +93,7 @@ def create_app(config=None):
 
         try:
             await asyncio.to_thread(migrate)
+            await asyncio.to_thread(semantic_index.remove_legacy_vectors)
             async with AsyncSqliteSaver.from_conn_string(
                 config.agent_db_path
             ) as checkpointer:
@@ -127,6 +139,7 @@ def create_app(config=None):
                     ]
                     if pending:
                         await pending_approval(app, owner, rid, pending[0])
+                semantic_index.start(sessions)
                 yield
                 if app.state.running_tasks:
                     for task in list(app.state.running_tasks):

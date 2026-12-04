@@ -85,7 +85,11 @@ with httpx.Client(base_url=origin, trust_env=False, timeout=45) as client:
                     return r.json() if r.content else None
 
                 write("/local/session", {})
-                status = client.get("/api/integrations").json()
+                for _ in range(100):
+                    status = client.get("/api/integrations").json()
+                    if status["semantic"]["available"] or status["semantic"]["status"] == "error":
+                        break
+                    time.sleep(0.2)
                 assert status["semantic"]["available"], status
                 proposal = write(
                     "/memories/candidates",
@@ -108,7 +112,11 @@ with httpx.Client(base_url=origin, trust_env=False, timeout=45) as client:
                 )
                 r.raise_for_status()
                 source = r.json()
-                result = write("/knowledge/search", {"query": "夜里温习更有效率"})
+                for _ in range(100):
+                    result = write("/knowledge/search", {"query": "夜里温习更有效率"})
+                    if result["mode"] == "semantic+keyword":
+                        break
+                    time.sleep(0.2)
                 assert result["mode"] == "semantic+keyword" and result["items"], result
                 assert result["items"][0]["source_id"] == source["id"]
                 write(

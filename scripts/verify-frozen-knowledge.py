@@ -111,6 +111,12 @@ def knowledge_checks(get, request):
         request("/knowledge/search", json.dumps({"query": "homework"}).encode())
     )
     assert result["items"]
+    for query in ("语文资料", "论语", "论"):
+        result = json.load(
+            request("/knowledge/search", json.dumps({"query": query}).encode())
+        )
+        assert result["mode"] == "keyword"
+        assert result["items"][0]["filename"] == "notes.md", result
     status = get("/integrations")
     assert status["search"]["enabled"] is True
     assert status["search"]["providers"] == [
@@ -131,7 +137,7 @@ def knowledge_checks(get, request):
         "converters": ["PDF", "DOCX", "PPTX", "XLSX", "Markdown"],
         "source_citations": "verified",
         "delete": "verified",
-        "search": "keyword",
+        "search": "FTS5 and short Chinese keywords",
         "semantic_model": "not downloaded",
         "real_model_calls": 0,
     }

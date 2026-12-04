@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Header, UploadFile, Form, Request, Query
+from fastapi import APIRouter, Depends, Header, UploadFile, Form, Query
 from typing import Literal
 from app import knowledge, store
 from app.knowledge_contracts import (
@@ -82,7 +82,6 @@ def knowledge_router(config, get_db, current_user):
     async def delete(
         rid: str,
         body: KnowledgeDelete,
-        request: Request,
         key: str = Header(alias="Idempotency-Key"),
         user=Depends(current_user),
         db=Depends(get_db),
@@ -99,7 +98,6 @@ def knowledge_router(config, get_db, current_user):
                 config,
                 rid,
                 body.revision,
-                getattr(request.app.state, "semantic_index", None),
             ),
         )
 

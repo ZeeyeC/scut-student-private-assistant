@@ -95,8 +95,6 @@ def data_router(get_db, current_user):
         legacy_credentials.unlink(missing_ok=True)
         search_credentials.unlink(missing_ok=True)
         request.app.state.web_search.invalidate(str(user.id))
-        if hasattr(request.app.state, "semantic_index"):
-            await request.app.state.semantic_index.clear_owner(str(user.id))
         checkpoint_ids = {r.id for r in resources if r.kind == "agent_thread"}
         checkpoint_ids.update(r.data.get("checkpoint_id", r.data["thread_id"]) for r in resources if r.kind == "agent_run")
         for checkpoint_id in checkpoint_ids:

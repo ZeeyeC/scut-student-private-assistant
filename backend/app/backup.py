@@ -3,6 +3,7 @@ import json
 import sqlite3
 import tempfile
 import zipfile
+from contextlib import closing
 from pathlib import Path
 from uuid import UUID
 
@@ -42,12 +43,22 @@ def backup(database, checkpoint, uploads, output):
             if not source.is_file():
                 raise ValueError("数据库不存在：" + str(source))
             with (
-                sqlite3.connect(f"file:{source}?mode=ro", uri=True) as src,
-                sqlite3.connect(root / name) as dst,
+                closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as src,
+                closing(sqlite3.connect(root / name)) as dst,
             ):
                 src.backup(dst)
-            with sqlite3.connect(root / name) as db:
-                if db.execute("pragma integrity_check").fetchone()[0] != "ok":
+                if name == "campus.db":
+                    vector_tables = dst.execute("""
+                        SELECT name FROM sqlite_schema
+                        WHERE type = 'table' AND name IN ('chunk_vectors', 'memory_vectors')
+                    """).fetchall()
+                    if vector_tables:
+                        for (table,) in vector_tables:
+                            dst.execute(f"DELETE FROM {table}")
+                        dst.commit()
+                        # Rebuild the snapshot so freelist pages cannot carry old vector bytes.
+                        dst.execute("VACUUM")
+                if dst.execute("pragma integrity_check").fetchone()[0] != "ok":
                     raise ValueError("数据库完整性检查失败")
             files[name] = (root / name).read_bytes()
         for file in uploads.rglob("*"):

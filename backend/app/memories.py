@@ -7,7 +7,7 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from fastapi import HTTPException
 
-from app import profiles, store
+from app import knowledge_index, profiles, store
 from app.db import Resource, now
 from app.memory_contracts import MemoryProposal
 from app.profile_contracts import ProfileInput, ProfileWrite
@@ -44,8 +44,7 @@ async def settings(db, owner, create=False):
 
 
 async def epoch(db, owner):
-    if db.info.get("semantic_index"):
-        await db.info["semantic_index"].clear_owner(owner)
+    await knowledge_index.invalidate_owner(db, owner)
     r = await settings(db, owner, True)
     r.data = {**r.data, "privacy_epoch": r.data["privacy_epoch"] + 1}
     r.revision += 1
@@ -332,6 +331,7 @@ async def confirm_candidate(db, owner, cid, revision):
                 data=data,
             )
             db.add(r)
+            knowledge_index.schedule(db)
         c.data = {**d, "status": "confirmed"}
         c.revision += 1
     await db.flush()
@@ -352,8 +352,8 @@ async def write_preferences(db, owner, body):
         raise HTTPException(409, "记忆设置已变化，请刷新")
     s = await settings(db, owner, True)
     changed = s.data["recall_enabled"] != body.recall_enabled
-    if changed and db.info.get("semantic_index"):
-        await db.info["semantic_index"].clear_owner(owner)
+    if changed:
+        await knowledge_index.invalidate_owner(db, owner)
     s.data = {
         **s.data,
         "recall_enabled": body.recall_enabled,

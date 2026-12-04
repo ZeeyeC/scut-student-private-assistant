@@ -9,9 +9,21 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from app import memories, store
+from sqlalchemy import text as sql_text
+from app import knowledge_index, memories, store
 from app.db import Resource, now
-from app.knowledge_contracts import *
+from app.knowledge_contracts import (
+    CHUNK_OVERLAP,
+    CHUNK_SIZE,
+    MAX_DOCUMENT_CHARS,
+    MAX_FILE_BYTES,
+    MAX_PDF_PAGES,
+    MAX_SOURCES_PER_OWNER,
+    MAX_ZIP_MEMBERS,
+    MAX_ZIP_SINGLE_MEMBER_BYTES,
+    MAX_ZIP_UNCOMPRESSED_BYTES,
+    SUPPORTED_EXTENSIONS,
+)
 
 
 def safe_filename(name):
@@ -181,6 +193,7 @@ async def create_document(db, owner, config, name, raw, course_id, key):
     await check_course(db, owner, course_id)
     await ensure_capacity(db, owner)
     generation = db.info.get("data_generations", {}).get(owner, 0)
+    semantic = await embedding_context(db, owner)
     # Release the authentication transaction before parsing; repeat all write checks after.
     await db.commit()
     ident = str(uuid4())
@@ -193,9 +206,9 @@ async def create_document(db, owner, config, name, raw, course_id, key):
             chunks, truncated = await asyncio.to_thread(
                 extract_document, str(path), fmt
             )
-        from sqlalchemy import text
+        inputs, blobs = await embed_source(semantic, owner, ident, chunks)
 
-        await db.execute(text("BEGIN IMMEDIATE"))
+        await db.execute(sql_text("BEGIN IMMEDIATE"))
         if db.info.get("data_generations", {}).get(owner, 0) != generation:
             raise HTTPException(409, "资料已清空，本次上传已取消，请重新选择")
         replay = await store.replay(db, owner, "knowledge-document", key, fingerprint)
@@ -225,6 +238,9 @@ async def create_document(db, owner, config, name, raw, course_id, key):
             )
             db.add(r)
             await db.flush()
+            if blobs:
+                await knowledge_index.save_vectors(db, inputs, blobs)
+            knowledge_index.schedule(db)
             return {"id": r.id, "revision": r.revision}
 
         result = await store.mutate(
@@ -249,24 +265,26 @@ async def create_web(db, owner, body, key):
     await check_course(db, owner, body.course_id)
     await ensure_capacity(db, owner)
     generation = db.info.get("data_generations", {}).get(owner, 0)
+    semantic = await embedding_context(db, owner)
     await db.commit()
     from app.web_research import read_webpage
 
     page = await read_webpage(body.url)
-    from sqlalchemy import text
-
-    await db.execute(text("BEGIN IMMEDIATE"))
+    ident = str(uuid4())
+    chunks, truncated = chunks_for(
+        [(f"网页段落{i + 1}", p) for i, p in enumerate(page["text"].split("\n\n"))]
+    )
+    inputs, blobs = await embed_source(semantic, owner, ident, chunks)
+    await db.execute(sql_text("BEGIN IMMEDIATE"))
     if db.info.get("data_generations", {}).get(owner, 0) != generation:
         raise HTTPException(409, "资料已清空，本次网页保存已取消")
     await check_course(db, owner, body.course_id)
     await ensure_capacity(db, owner)
 
     async def op():
-        chunks, truncated = chunks_for(
-            [(f"网页段落{i + 1}", p) for i, p in enumerate(page["text"].split("\n\n"))]
-        )
         title = (body.title or page["title"])[:255]
         r = Resource(
+            id=ident,
             owner_id=owner,
             kind="knowledge_source",
             data={
@@ -283,9 +301,33 @@ async def create_web(db, owner, body, key):
         )
         db.add(r)
         await db.flush()
+        if blobs:
+            await knowledge_index.save_vectors(db, inputs, blobs)
+        knowledge_index.schedule(db)
         return {"id": r.id, "revision": r.revision}
 
     return await store.mutate(db, owner, "knowledge-web", key, payload, op)
+
+
+async def embedding_context(db, owner):
+    from app.integrations_routes import semantic_enabled
+
+    index = db.info.get("semantic_index")
+    if index is not None and index.available and await semantic_enabled(db, owner):
+        flags = await memories.settings(db, owner)
+        return index, flags.data["privacy_epoch"] if flags else 0
+    return None
+
+
+async def embed_source(context, owner, ident, chunks):
+    if context is None:
+        return [], []
+    index, epoch = context
+    inputs = [
+        knowledge_index.VectorInput("document", ident + ":" + c["id"], owner, 1, epoch, c["text"])
+        for c in chunks
+    ]
+    return inputs, await index.embed_if_available(inputs)
 
 
 async def search_sources(db, owner, query, source_ids=None, course_id=None, limit=8, *, unclassified=False):
@@ -295,88 +337,52 @@ async def search_sources(db, owner, query, source_ids=None, course_id=None, limi
     if source_ids is not None:
         for sid in source_ids:
             await store.owned(db, owner, sid, "knowledge_source")
-    terms = re.findall(r"[a-z0-9_]+|[\u4e00-\u9fff]", query.casefold())[:200]
-    hits = []
-    records = []
-    for r in await store.rows(db, owner, "knowledge_source"):
-        if source_ids is not None and r.id not in source_ids:
-            continue
-        if unclassified and r.data.get("course_id"):
-            continue
-        if course_id and r.data.get("course_id") != course_id:
-            continue
-        for c in r.data["chunks"]:
-            score = sum(t in c["text"].casefold() for t in terms)
-            ident = r.id + ":" + c["id"]
-            records.append(
-                {
-                    "id": ident,
-                    "revision": r.revision,
-                    "data": {"key": "", "content": c["text"]},
-                }
-            )
-            hits.append(
-                {
-                    "id": ident,
-                    "revision": r.revision,
-                    "source_id": r.id,
-                    "chunk_id": c["id"],
-                    "title": r.data["title"],
-                    "filename": r.data["filename"],
-                    "location": c["location"],
-                    "text": c["text"],
-                    "score": score / max(1, len(terms)),
-                    "url": r.data.get("url"),
-                    "untrusted": True,
-                }
-            )
-    from app.integrations_routes import semantic_enabled
 
-    flags = await memories.settings(db, owner)
-    epoch = flags.data["privacy_epoch"] if flags else 0
+    limit = min(8, limit)
+    scope = knowledge_index.scope_parameters(owner, source_ids, course_id, unclassified)
+    keyword = await knowledge_index.keyword_hits(db, query, scope, 2 * limit)
+    context = await embedding_context(db, owner)
     scores = {}
-    index = db.info.get("semantic_index")
-    if index and await semantic_enabled(db, owner) and records:
-        generation = index.generation(owner + "/knowledge")
-        await db.commit()
-        scores = await index.rank(
-            owner + "/knowledge", query, records, epoch, generation=generation
-        )
-        from sqlalchemy import text
+    semantic = {}
+    if context:
+        index, epoch = context
+        vectors = await knowledge_index.document_vectors(db, scope, epoch)
+        if vectors:
+            generations = db.info.get("data_generations", {})
+            generation = generations.get(owner, 0)
+            await db.commit()
+            scores = await index.score(query, vectors, 2 * limit)
+            await db.execute(sql_text("BEGIN IMMEDIATE"))
+            db.expire_all()
+            keyword = await knowledge_index.keyword_hits(db, query, scope, 2 * limit)
+            if await embedding_context(db, owner) != context or generations.get(owner, 0) != generation:
+                scores = {}
+            else:
+                current_hits = await knowledge_index.vector_hits(db, scope, list(scores))
+                semantic = {
+                    h["id"]: h for h in current_hits
+                    if h["revision"] == scores[h["id"]]["revision"]
+                }
+                scores = {key: score for key, score in scores.items() if key in semantic}
 
-        await db.execute(text("BEGIN IMMEDIATE"))
-        db.expire_all()
-        flags = await memories.settings(db, owner)
-        current_epoch = flags.data["privacy_epoch"] if flags else 0
-        if current_epoch != epoch:
-            scores = {}
-        current = {
-            r.id: r.revision for r in await store.rows(db, owner, "knowledge_source")
-        }
-        hits = [h for h in hits if current.get(h["source_id"]) == h["revision"]]
-    selected = []
-    for h in hits:
-        v = scores.get(h["id"], {})
-        similarity = v.get("score", 0) if v.get("revision") == h["revision"] else 0
-        if h["score"] or similarity >= 0.5:
-            h["score"] += similarity * 2
-            h.pop("id")
-            h.pop("revision")
-            selected.append(h)
-    return {
-        "items": sorted(
-            selected, key=lambda h: (-h["score"], h["source_id"], h["chunk_id"])
-        )[: min(8, limit)],
-        "mode": "semantic+keyword" if scores else "keyword",
-    }
+    ranked = {h["id"]: (h, 1 / (60 + rank)) for rank, h in enumerate(keyword, 1)}
+    for rank, (ident, score) in enumerate(scores.items(), 1):
+        if score["score"] >= 0.5 or ident in ranked:
+            ranked[ident] = (semantic[ident], ranked.get(ident, (None, 0))[1] + 1 / (60 + rank))
+
+    items = []
+    for hit, score in sorted(ranked.values(), key=lambda pair: (-pair[1], pair[0]["id"]))[:limit]:
+        items.append({
+            name: hit[name]
+            for name in ("source_id", "chunk_id", "title", "filename", "location", "text", "url")
+        } | {"score": score, "untrusted": True})
+    return {"items": items, "mode": "semantic+keyword" if scores else "keyword"}
 
 
-async def delete_source(db, owner, config, rid, revision, index=None):
+async def delete_source(db, owner, config, rid, revision):
     r = await store.owned(db, owner, rid, "knowledge_source")
     store.revision(r, revision)
     await memories.idle(db, owner)
-    if index:
-        await index.clear_owner(owner)
     if r.data.get("storage_name"):
         storage_path(config, owner, r.data["storage_name"]).unlink(missing_ok=True)
     await memories.epoch(db, owner)

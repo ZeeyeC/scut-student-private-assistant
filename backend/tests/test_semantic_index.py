@@ -1,7 +1,11 @@
 import asyncio
 import threading
+
+import numpy as np
 import pytest
-from app.semantic_index import COLLECTION_NAME, VECTOR_DIM, SemanticIndex
+
+from app.knowledge_index import VectorInput
+from app.semantic_index import VECTOR_DIM, SemanticIndex
 
 CLUSTERS = [
     ("微积分", "高数", "导数", "极限", "积分"),
@@ -13,176 +17,106 @@ CLUSTERS = [
 class FakeChineseEmbedder:
     def __init__(self, *, local_files_only=False, **_):
         self.local_files_only = local_files_only
-        self.embed_calls = 0
 
-    def _vec(self, text: str) -> list[float]:
-        v = [0.0] * VECTOR_DIM
+    def _vec(self, text):
+        vector = [0.0] * VECTOR_DIM
         for idx, words in enumerate(CLUSTERS):
-            v[idx] = float(sum(text.count(w) for w in words) * 10)
+            vector[idx] = float(sum(text.count(word) for word in words) * 10)
         for ch in text:
-            v[16 + (ord(ch) % (VECTOR_DIM - 16))] += 1.0
-        v[0] = v[0] or 0.01
-        return v
+            vector[16 + (ord(ch) % (VECTOR_DIM - 16))] += 1.0
+        vector[0] = vector[0] or 0.01
+        return vector
 
     def embed(self, texts):
-        self.embed_calls += 1
-        return [self._vec(t) for t in texts]
+        return [self._vec(text) for text in texts]
 
     def query_embed(self, query):
         return [self._vec(query)]
 
 
-@pytest.fixture
-def anyio_backend():
-    return "asyncio"
-
-
-@pytest.mark.anyio
+@pytest.mark.asyncio
 async def test_status_missing_no_autodownload(tmp_path):
-    idx = SemanticIndex(tmp_path)
-    st = await idx.status()
-    assert st["available"] is False and st["status"] == "missing"
-    assert not idx.marker_path.exists()
-    assert (
-        await idx.rank(
-            "alice",
-            "微积分",
-            [{"id": "1", "revision": 1, "data": {"content": "高数极限"}}],
-        )
-        == {}
-    )
-    assert not idx.models_dir.exists()
+    index = SemanticIndex(tmp_path)
+    assert await index.status() == {
+        "available": False,
+        "status": "missing",
+        "model": "BAAI/bge-small-zh-v1.5",
+    }
+    assert await index.score("微积分", [("chunk", 1, b"")], 1) == {}
+    assert not index.models_dir.exists()
 
 
-@pytest.mark.anyio
-async def test_rank_isolation_payload_clear_and_reindex(tmp_path):
-    emb = FakeChineseEmbedder()
-    idx = SemanticIndex(tmp_path, embedder=emb)
-    alice_recs = [
-        {
-            "id": "math",
-            "revision": 1,
-            "data": {"key": "高数笔记", "content": "极限与导数积分"},
-        },
-        {
-            "id": "phys",
-            "revision": 2,
-            "data": {"key": "大学物理", "content": "牛顿力学与电磁"},
-        },
+@pytest.mark.asyncio
+async def test_normalized_float32_vectors_and_ranking(tmp_path):
+    index = SemanticIndex(tmp_path, embedder=FakeChineseEmbedder())
+    records = [
+        VectorInput("document", "math", "alice", 1, 3, "极限与导数积分"),
+        VectorInput("document", "phys", "alice", 2, 3, "牛顿力学与电磁"),
     ]
-    bob_recs = [
-        {
-            "id": "bob_doc",
-            "revision": 1,
-            "data": {"key": "算法", "content": "数据结构与编程"},
-        }
-    ]
-
-    res_a = await idx.rank("alice", "微积分导数复习", alice_recs, epoch=3)
-    res_b = await idx.rank("bob", "算法编程", bob_recs, epoch=7)
-    assert (
-        set(res_a) == {"math", "phys"}
-        and res_a["math"]["score"] > res_a["phys"]["score"]
+    blobs = await index.embed_if_available(records)
+    assert all(len(blob) == VECTOR_DIM * 4 for blob in blobs)
+    assert all(
+        np.linalg.norm(np.frombuffer(blob, dtype="<f4")) == pytest.approx(1)
+        for blob in blobs
     )
-    assert res_a["math"]["revision"] == 1 and set(res_b) == {"bob_doc"}
-
-    pts, _ = idx._client.scroll(
-        collection_name=COLLECTION_NAME, limit=20, with_payload=True
+    scores = await index.score(
+        "微积分导数复习",
+        [
+            (record.ident, record.revision, blob)
+            for record, blob in zip(records, blobs, strict=True)
+        ],
+        2,
     )
-    for pt in pts:
-        assert set(pt.payload.keys()) == {"owner", "id", "revision", "epoch"}
-        assert "极限" not in str(pt.payload) and "content" not in pt.payload
-
-    calls_before = emb.embed_calls
-    await idx.rank("alice", "微积分", alice_recs, epoch=3)
-    assert emb.embed_calls == calls_before
-
-    alice_recs[1]["revision"] = 5
-    alice_recs[1]["data"]["content"] = "微积分高数导数极限进阶"
-    res_upd = await idx.rank("alice", "微积分导数", alice_recs, epoch=3)
-    assert emb.embed_calls == calls_before + 1 and res_upd["phys"]["revision"] == 5
-
-    await idx.clear_owner("alice")
-    rem, _ = idx._client.scroll(
-        collection_name=COLLECTION_NAME, limit=20, with_payload=True
-    )
-    assert [p.payload["owner"] for p in rem] == ["bob"]
-    await idx.close()
+    assert list(scores) == ["math", "phys"]
+    assert scores["math"]["score"] > scores["phys"]["score"]
+    assert scores["phys"]["revision"] == 2
 
 
-@pytest.mark.anyio
-async def test_offline_restart_uses_local_files_only_and_cancel_holds_lock(tmp_path):
-    seen_flags = []
-
-    def factory(**kw):
-        seen_flags.append(kw.get("local_files_only"))
-        return FakeChineseEmbedder(**kw)
-
-    idx1 = SemanticIndex(tmp_path, embedder=factory)
-    assert (await idx1.prepare())["available"] is True and seen_flags == [False]
-    await idx1.close()
-
-    idx2 = SemanticIndex(tmp_path, embedder=factory)
-    ranked = await idx2.rank(
-        "alice",
-        "微积分",
-        [{"id": "r1", "revision": 1, "data": {"content": "高数极限"}}],
-    )
-    assert seen_flags == [False, True] and "r1" in ranked
-
-    started, release, in_thread = threading.Event(), threading.Event(), False
+@pytest.mark.asyncio
+async def test_cancel_retains_model_lock_without_blocking_keyword_fallback(tmp_path):
+    started, release = threading.Event(), threading.Event()
+    embedder = FakeChineseEmbedder()
 
     def slow_embed(texts):
-        nonlocal in_thread
-        in_thread = True
         started.set()
-        release.wait(1.0)
-        in_thread = False
+        assert release.wait(5)
         return [[0.1] * VECTOR_DIM for _ in texts]
 
-    idx2._embedder.embed = slow_embed
+    embedder.embed = slow_embed
+    index = SemanticIndex(tmp_path, embedder=embedder)
     task = asyncio.create_task(
-        idx2.rank(
-            "alice", "微积分", [{"id": "r1", "revision": 2, "data": {"content": "新"}}]
+        index.embed_if_available([VectorInput("document", "r1", "alice", 2, 1, "正文")])
+    )
+    try:
+        assert await asyncio.to_thread(started.wait, 2)
+        task.cancel()
+        await asyncio.sleep(0)
+        assert index._lock.locked()
+        assert (
+            await asyncio.wait_for(index.score("微积分", [("chunk", 1, b"")], 0.2), 0.2)
+            == {}
         )
-    )
-    await asyncio.to_thread(started.wait, 1.0)
-    task.cancel()
-    await asyncio.sleep(0.02)
-    assert idx2._lock.locked() and in_thread is True
-    release.set()
-    with pytest.raises(asyncio.CancelledError):
-        await task
-    assert not idx2._lock.locked()
-    await idx2.close()
+    finally:
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    assert not index._lock.locked()
 
 
-@pytest.mark.anyio
-async def test_corrupt_disposable_index_can_be_cleared_and_rebuilt(tmp_path):
-    idx = SemanticIndex(tmp_path, embedder=FakeChineseEmbedder())
-    await idx.rank(
-        "alice", "微积分", [{"id": "a", "revision": 1, "data": {"content": "高数极限"}}]
-    )
-    await idx.close()
-    (tmp_path / "vectors/meta.json").write_text("{broken")
-    rebuilt = SemanticIndex(tmp_path, embedder=FakeChineseEmbedder())
-    await rebuilt.clear_owner("alice")
-    assert "a" in await rebuilt.rank(
-        "alice", "微积分", [{"id": "a", "revision": 1, "data": {"content": "高数极限"}}]
-    )
-    await rebuilt.close()
+def test_legacy_cleanup_preserves_model_cache_and_refuses_link(tmp_path):
+    index = SemanticIndex(tmp_path / "knowledge-index")
+    index.models_dir.mkdir(parents=True)
+    index.marker_path.write_text("ready")
+    vectors = index.root / "vectors"
+    vectors.mkdir()
+    (vectors / "legacy.sqlite").write_text("old derived index")
+    index.remove_legacy_vectors()
+    assert not vectors.exists() and index.marker_path.read_text() == "ready"
 
-
-@pytest.mark.anyio
-async def test_rank_cannot_repopulate_after_owner_invalidation(tmp_path):
-    idx = SemanticIndex(tmp_path, embedder=FakeChineseEmbedder())
-    generation = idx.generation("alice")
-    await idx.clear_owner("alice")
-    result = await idx.rank(
-        "alice",
-        "微积分",
-        [{"id": "a", "revision": 1, "data": {"content": "高数"}}],
-        generation=generation,
-    )
-    assert result == {}
-    await idx.close()
+    other = tmp_path / "outside"
+    other.mkdir()
+    sentinel = other / "important"
+    sentinel.write_text("keep")
+    vectors.symlink_to(other, target_is_directory=True)
+    index.remove_legacy_vectors()
+    assert vectors.is_symlink() and sentinel.read_text() == "keep"

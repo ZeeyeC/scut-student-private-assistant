@@ -184,12 +184,10 @@ def test_semantic_disable_invalidates_inflight_search_and_orm_snapshot(tmp_path)
     import threading
     from app.semantic_index import SemanticIndex
     from tests.test_semantic_index import FakeChineseEmbedder
-    from app.db_sessions import sqlite_transaction
 
     started, release = threading.Event(), threading.Event()
     with make_client(tmp_path) as c:
         h = register_login(c)
-        upload(c, h)
         idx = SemanticIndex(tmp_path / "index", embedder=FakeChineseEmbedder())
         c.app.state.semantic_index = idx
         c.app.state.sessions.configure(
@@ -200,7 +198,8 @@ def test_semantic_disable_invalidates_inflight_search_and_orm_snapshot(tmp_path)
             json={"enabled": True},
             headers={**h, "Idempotency-Key": "enabled"},
         )
-        original = idx.rank
+        assert upload(c, h).status_code == 200
+        original = idx.score
 
         async def paused(*a, **kw):
             import asyncio
@@ -209,7 +208,7 @@ def test_semantic_disable_invalidates_inflight_search_and_orm_snapshot(tmp_path)
             await asyncio.to_thread(release.wait, 10)
             return await original(*a, **kw)
 
-        idx.rank = paused
+        idx.score = paused
         results = []
         worker = threading.Thread(
             target=lambda: results.append(
@@ -226,7 +225,12 @@ def test_semantic_disable_invalidates_inflight_search_and_orm_snapshot(tmp_path)
         release.set()
         worker.join(10)
         assert disabled.status_code == 200 and results[0].json()["mode"] == "keyword"
-        assert idx._client is None
+        assert results[0].json()["items"][0]["text"] == "作业要求：复习论语。"
+        import sqlite3
+        from contextlib import closing
+
+        with closing(sqlite3.connect(tmp_path / "test.db")) as db:
+            assert db.execute("SELECT count(*) FROM chunk_vectors").fetchone() == (0,)
         c.portal.call(idx.close)
 
 

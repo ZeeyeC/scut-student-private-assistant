@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -103,3 +104,34 @@ def test_backup_preserves_nested_knowledge_originals(tmp_path):
     assert (
         tmp_path / "restored/uploads" / relative
     ).read_bytes() == b"synthetic-original"
+
+
+def test_backup_excludes_vector_rows_and_residual_bytes(tmp_path):
+    from app.backup import backup, restore
+    from tests.test_foundation import make_client
+    from tests.test_sqlite_retrieval_migration import legacy_database
+
+    _, source, memory, _, data, original = legacy_database(tmp_path)
+    with make_client(tmp_path):
+        pass
+    business = tmp_path / "test.db"
+    marker = b"synthetic-vector-payload-unique:" * 12
+    vector_blob = marker.ljust(2048, b"x")
+    with closing(sqlite3.connect(business)) as db, db:
+        db.execute("INSERT INTO chunk_vectors VALUES (?, 5, 1, 512, ?)", (source + ":7", vector_blob))
+        db.execute("INSERT INTO memory_vectors VALUES (?, 1, 1, 512, ?)", (memory, vector_blob))
+    assert marker in business.read_bytes()
+
+    package = tmp_path / "backup.zip"
+    backup(business, tmp_path / "agent.db", tmp_path / "uploads", package)
+    target = tmp_path / "restored"
+    restore(package, target)
+    restored = target / "campus.db"
+    assert marker not in restored.read_bytes()
+    assert marker in business.read_bytes()
+    with closing(sqlite3.connect(restored)) as db:
+        assert db.execute("SELECT count(*) FROM chunk_vectors").fetchone() == (0,)
+        assert db.execute("SELECT count(*) FROM memory_vectors").fetchone() == (0,)
+        assert db.execute("SELECT content FROM document_chunks").fetchone() == (data["chunks"][0]["text"],)
+        assert db.execute("SELECT count(*) FROM chunks_fts WHERE chunks_fts MATCH '高等数学'").fetchone() == (1,)
+    assert (target / "uploads" / data["storage_name"]).read_bytes() == original.read_bytes()
