@@ -1,0 +1,85 @@
+{
+  "pages": [
+    "today",
+    "calendar",
+    "tasks",
+    "assistant",
+    "knowledge",
+    "settings",
+    "task-detail",
+    "import-default"
+  ],
+  "pageHead": {
+    "x": 206,
+    "y": 31,
+    "width": 1036,
+    "height": 43
+  },
+  "knownIssues": [],
+  "status": "accepted",
+  "date": "2026-12-04",
+  "accepted_by": "用户批准助手页和课程资料页 v3 基准",
+  "base": "docs/design/course-library-v1",
+  "files": [
+    {
+      "path": "docs/design/course-library-v1/existing-pages-reference.html",
+      "sha256": "4830e38f9ed7e724d89d75c04c6134d4a73f56ed41e364949b9c117b510c0aeb"
+    },
+    {
+      "path": "docs/design/course-library-v1/reference-preview.html",
+      "sha256": "adf7e111ed1cd5a700ff31c0f285103f2df8670648bec08c054b9d3c98c58ad4"
+    },
+    {
+      "path": "docs/design/course-library-v1/reference-manifest.json",
+      "sha256": "961ab06c184c32cbcadada34ee18b58ac77342981c383952f2bd4340c9bdfc82"
+    },
+    {
+      "path": "docs/design/course-library-v3/capture-reference.mjs",
+      "sha256": "fe5c2e381dd2ead74eeed06b315a6a24b0cc9f3c3974c7a7d540ce6d206ab52a"
+    },
+    {
+      "path": "docs/design/course-library-v3/screens/assistant-desktop.png",
+      "sha256": "55aadbdc1cfc83095d1920f634e5ffcda5e4060ecd7340ccf910d80c6b0fb8d0"
+    },
+    {
+      "path": "docs/design/course-library-v3/screens/calendar-desktop.png",
+      "sha256": "f2a0f37db5e5bc05a0a2d4390e6920e951e2168c8233a1125a897661ff7f7997"
+    },
+    {
+      "path": "docs/design/course-library-v3/screens/import-default.png",
+      "sha256": "c9fe557fed69c6fd4db1a95d93ad4894d175471fda9c6a21c2f75f67bdace704"
+    },
+    {
+      "path": "docs/design/course-library-v3/screens/knowledge-desktop.png",
+      "sha256": "2549d6526a072fe5a4869bfebcb6dd57700df3285a7864e4f94dd90ca3608e6b"
+    },
+    {
+      "path": "docs/design/course-library-v3/screens/pet-detail.png",
+      "sha256": "7fe1e2e98cf46a30f25760dccc4ed3ed77e29566ba94d5869f6b43d2a1b76cdd"
+    },
+    {
+      "path": "docs/design/course-library-v3/screens/pet-idle.png",
+      "sha256": "a8b59b568d30cd98e086f392139b8e70f0735f713042b23c527afb9f1d7352b6"
+    },
+    {
+      "path": "docs/design/course-library-v3/screens/pet-todos.png",
+      "sha256": "24f12bdd6d4074ca91ba35177c72e59884d1eb3e1e3ac0ebf611d4604f6481f0"
+    },
+    {
+      "path": "docs/design/course-library-v3/screens/settings-desktop.png",
+      "sha256": "dc236acb05a175c0c9e088cf178f56a479d8c5778633ef9dc97e61911cc41a7b"
+    },
+    {
+      "path": "docs/design/course-library-v3/screens/task-detail.png",
+      "sha256": "b83c817eb10c4308b2cea809912646d675fd6ff3545ebe23e272ec60a7dc94c4"
+    },
+    {
+      "path": "docs/design/course-library-v3/screens/tasks-desktop.png",
+      "sha256": "d2ae06a3f47eb81b3fcfc3b3fab9c0862cc66af2e666587cd716cf47e0c11cdb"
+    },
+    {
+      "path": "docs/design/course-library-v3/screens/today-desktop.png",
+      "sha256": "06e3b9b141573b8244c8911ba0bda4e2f0e0040ba601c88b14afb4bb8891b56a"
+    }
+  ]
+}

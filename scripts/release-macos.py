@@ -144,6 +144,7 @@ def cleanup_generated(project, workspace):
 
 def run_checks(project, stage, version):
     python = str(project / "backend/.venv/bin/python")
+    reference = "course-library-v3" if int(version.split(".")[0]) >= 3 else "course-library-v1"
     env = dict(os.environ)
     env["PYTHONPATH"] = str(project / "backend")
     env["PATH"] = str(project / ".tools/macos/node/bin") + os.pathsep + env.get("PATH", "")
@@ -164,7 +165,7 @@ def run_checks(project, stage, version):
         ("pet_asset_freeze", [python, "scripts/verify-pet-asset-pack.py", "--release", "--app", str(stage / "课间桌宠.app")]),
         ("native_health_transport", [python, "campus-pet/tests/run_health_transport_tests.py"]),
         ("native_integration", [python, "campus-pet/verify.py", "--app", str(stage / "课间桌宠.app")]),
-        ("visual_reference", [python, "scripts/verify-ui-reference.py", "--reference", "docs/design/course-library-v1",
+        ("visual_reference", [python, "scripts/verify-ui-reference.py", "--reference", f"docs/design/{reference}",
                               "--actual", "docs/validation/demo2.9/visual", "--native", "campus-pet/build/verification"]),
         ("new_user_experience", [python,"scripts/verify-new-user.py","--app",str(stage/"课间桌宠.app"),"--output",str(stage/"新用户体验检查.json")]),
         ("frozen_pdf", [python, "scripts/verify-frozen-timetable.py", "--service",
@@ -244,6 +245,8 @@ def main():
         parser.error("Update campus-pet/VERSION before releasing.")
     secrets = private_values(PROJECT)
     stage.mkdir()
+    # Browser checks refresh tracked evidence. Archive the source as supplied to the build.
+    source_archive(PROJECT, stage / (label + "-源码.zip"), secrets)
     checks = run_checks(PROJECT, stage, args.version)
     app = stage / "课间桌宠.app"
     verify_bundle(app, args.version, secrets)
@@ -259,7 +262,6 @@ def main():
     ):
         if (evidence / source).exists():
             shutil.copy2(evidence / source, stage / destination)
-    source_archive(PROJECT, stage / (label + "-源码.zip"), secrets)
     app_zip = stage / (label + "-Mac-AppleSilicon.zip")
     subprocess.run(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(app), str(app_zip)], check=True)
     with zipfile.ZipFile(app_zip) as archive:
