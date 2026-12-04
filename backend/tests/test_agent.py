@@ -80,7 +80,7 @@ def test_actual_tools_restricted_and_real_service_query(tmp_path):
             [
                 "get_personal_context", "search_memories", "propose_memory", "propose_forget_memory",
                 "list_knowledge_sources", "search_knowledge", "read_knowledge_source", "web_fetch", "web_search",
-                "list_documents", "scoped_rag_search",
+                "list_documents", "scoped_rag_search", "academic_search",
                 "create_material_folder", "move_and_tag_documents",
                 "list_constraint_intents",
                 "propose_constraint_intent",

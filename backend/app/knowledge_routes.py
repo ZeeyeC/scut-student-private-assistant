@@ -1,10 +1,20 @@
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Form, Header, Query, UploadFile
+from fastapi import APIRouter, Depends, Form, Header, Query, Request, UploadFile
 
-from app import knowledge, knowledge_folders, store
+from app import (
+    bibliography,
+    knowledge,
+    knowledge_folders,
+    paper_metadata,
+    search_settings,
+    store,
+)
+from app.db import PaperEnrichment
 from app.knowledge_contracts import (
     MAX_FILE_BYTES,
+    BibliographyReceipt,
+    DocumentReceipt,
     FolderAssignment,
     FolderCreate,
     FolderEdit,
@@ -13,6 +23,9 @@ from app.knowledge_contracts import (
     KnowledgeId,
     KnowledgeSearchRequest,
     KnowledgeWebCreate,
+    PaperEnrichmentSettings,
+    PaperEnrichmentStatus,
+    PaperMetadata,
 )
 
 
@@ -82,11 +95,42 @@ def knowledge_router(config, get_db, current_user):
         ]
 
     @router.get("/sources/{rid}")
-    async def source(rid: str, user=Depends(current_user), db=Depends(get_db)):
-        return knowledge_folders.source_view(await store.owned(db, str(user.id), rid, "knowledge_source"))
+    async def source(rid: str, request: Request, user=Depends(current_user), db=Depends(get_db)):
+        resource = await store.owned(db, str(user.id), rid, "knowledge_source")
+        if resource.data.get("doc_type") != "paper":
+            return knowledge_folders.source_view(resource)
+        enriched = await db.get(PaperEnrichment, resource.id)
+        result = knowledge_folders.source_view(resource, enriched.data if enriched is not None else None)
+        data = result["data"]
+        metadata = PaperMetadata.model_validate(data["paper_metadata"])
+        kind = data.get("citation_type", "misc")
+        return {
+            **result,
+            "metadata_pending": resource.id in request.app.state.paper_lookup.pending,
+            "citations": {
+                "bibtex": bibliography.bibtex(metadata, kind),
+                "gbt7714": bibliography.gbt7714(metadata, kind),
+            },
+        }
 
-    @router.post("/documents")
+    @router.get("/paper-enrichment", response_model=PaperEnrichmentStatus)
+    async def get_paper_enrichment(user=Depends(current_user), db=Depends(get_db)):
+        return await paper_metadata.enrichment_settings(db, str(user.id))
+
+    @router.put("/paper-enrichment", response_model=PaperEnrichmentStatus)
+    async def put_paper_enrichment(
+        body: PaperEnrichmentSettings, user=Depends(current_user), db=Depends(get_db)
+    ):
+        owner = str(user.id)
+        resource = await search_settings.preferences(db, owner, create=True)
+        if resource.data.get("paper_auto_enrich", False) != body.enabled:
+            resource.data = {**resource.data, "paper_auto_enrich": body.enabled}
+            resource.revision += 1
+        return await paper_metadata.enrichment_settings(db, owner)
+
+    @router.post("/documents", response_model=BibliographyReceipt | DocumentReceipt)
     async def upload(
+        request: Request,
         file: UploadFile,
         course_id: str | None = Form(None),
         key: str = Header(alias="Idempotency-Key"),
@@ -95,7 +139,7 @@ def knowledge_router(config, get_db, current_user):
     ):
         raw = await file.read(MAX_FILE_BYTES + 1)
         return await knowledge.create_document(
-            db, str(user.id), config, file.filename, raw, course_id or None, key
+            db, str(user.id), request.app, file.filename, raw, course_id or None, key
         )
 
     @router.post("/web")

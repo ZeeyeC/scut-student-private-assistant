@@ -1261,6 +1261,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/knowledge/paper-enrichment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Paper Enrichment */
+        get: operations["get_paper_enrichment_api_knowledge_paper_enrichment_get"];
+        /** Put Paper Enrichment */
+        put: operations["put_paper_enrichment_api_knowledge_paper_enrichment_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/knowledge/documents": {
         parameters: {
             query?: never;
@@ -2710,6 +2728,15 @@ export interface components {
             /** Reference Time */
             reference_time?: string | null;
         };
+        /** BibliographyReceipt */
+        BibliographyReceipt: {
+            /** Id */
+            id: string;
+            /** Revision */
+            revision: number;
+            /** Imported */
+            imported: components["schemas"]["DocumentReceipt"][];
+        };
         /** BlockUpdate */
         BlockUpdate: {
             /** Revision */
@@ -3216,6 +3243,13 @@ export interface components {
             };
             /** Conflict Acknowledged */
             conflict_acknowledged?: string[];
+        };
+        /** DocumentReceipt */
+        DocumentReceipt: {
+            /** Id */
+            id: string;
+            /** Revision */
+            revision: number;
         };
         /** DraftAnswer */
         DraftAnswer: {
@@ -4166,6 +4200,18 @@ export interface components {
             profile_context: {
                 [key: string]: unknown;
             };
+        };
+        /** PaperEnrichmentSettings */
+        PaperEnrichmentSettings: {
+            /** Enabled */
+            enabled: boolean;
+        };
+        /** PaperEnrichmentStatus */
+        PaperEnrichmentStatus: {
+            /** Enabled */
+            enabled: boolean;
+            /** Search Enabled */
+            search_enabled: boolean;
         };
         /** PetStatus */
         PetStatus: {
@@ -8213,6 +8259,59 @@ export interface operations {
             };
         };
     };
+    get_paper_enrichment_api_knowledge_paper_enrichment_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperEnrichmentStatus"];
+                };
+            };
+        };
+    };
+    put_paper_enrichment_api_knowledge_paper_enrichment_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaperEnrichmentSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperEnrichmentStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     upload_api_knowledge_documents_post: {
         parameters: {
             query?: never;
@@ -8234,7 +8333,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["BibliographyReceipt"] | components["schemas"]["DocumentReceipt"];
                 };
             };
             /** @description Validation Error */

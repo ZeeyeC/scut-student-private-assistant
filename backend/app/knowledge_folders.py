@@ -164,10 +164,12 @@ async def remove(db, owner, folder_id, body, key):
     )
 
 
-def source_view(resource):
+def source_view(resource, enrichment=None):
     result = store.view(resource)
     if resource.folder_id is not None:
         result["folder_id"] = resource.folder_id
+    if enrichment is not None:
+        result["data"] = {**result["data"], **enrichment}
     return result
 
 

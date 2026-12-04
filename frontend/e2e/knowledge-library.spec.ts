@@ -181,3 +181,54 @@ test('unclassified body search sends the same scope as the file list',async({pag
  await page.getByLabel('检索资料正文').fill('微积分');await page.getByRole('button',{name:'检索正文',exact:true}).click();
  const result=await response;expect(result.request().postDataJSON()).toMatchObject({unclassified:true});expect((await result.json()).items).toHaveLength(2);
 });
+
+test('paper metadata opt-in persists and both bibliography formats can be imported and copied',async({page,context})=>{
+ await context.grantPermissions(['clipboard-read','clipboard-write']);
+ await enter(page);
+ await seed(page);
+ const libraryNav=page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'课程资料',exact:true});
+ await libraryNav.click();
+
+ await page.getByRole('button',{name:'查看 微积分讲义.md',exact:true}).click();
+ const detail=page.getByRole('dialog',{name:'文件详情'});
+ await expect(detail.getByText('原文片段 · 段落1')).toBeVisible();
+ await expect(detail.getByRole('button',{name:'复制 BibTeX'})).toHaveCount(0);
+ await detail.getByRole('button',{name:'关闭文件详情'}).click();
+
+ const upload=page.getByRole('dialog',{name:'上传资料'});
+ const openUpload=()=>page.getByRole('button',{name:'上传资料',exact:true}).click();
+ const optIn=upload.getByRole('checkbox',{name:'自动联网补全论文信息'});
+ await openUpload();
+ await expect(optIn).toBeEnabled();
+ await expect(optIn).not.toBeChecked();
+ const saved=page.waitForResponse(response=>response.request().method()==='PUT'&&response.url().endsWith('/api/knowledge/paper-enrichment'));
+ await optIn.click();
+ expect((await saved).ok()).toBe(true);
+ await expect(optIn).toBeChecked();
+ await page.reload();
+ await libraryNav.click();
+ await openUpload();
+ await expect(optIn).toBeChecked();
+
+ await upload.getByLabel('选择资料文件').setInputFiles([
+  {name:'references.bib',mimeType:'application/x-bibtex',buffer:Buffer.from(
+   '@article{one,title={合成论文甲},author={Jane Doe and 张三},journal={联调学报},year={2026}}\n@misc{two,title={合成论文乙}}'
+  )},
+  {name:'references.ris',mimeType:'application/x-research-info-systems',buffer:Buffer.from(
+   'TY  - CPAPER\nTI  - 合成会议论文\nAU  - Example, Alice\nER  -\n'
+  )},
+ ]);
+ await upload.getByRole('button',{name:'添加到资料库'}).click();
+ await expect(upload).toBeHidden();
+ await expect(page.locator('.kb-file')).toHaveCount(5);
+ await expect(page.getByRole('button',{name:'查看 合成会议论文',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'查看 合成论文甲',exact:true}).click();
+
+ await expect(detail.getByRole('region',{name:'论文信息'})).toContainText('联调学报');
+ await detail.getByRole('button',{name:'复制 BibTeX',exact:true}).click();
+ await expect(detail.getByRole('status')).toHaveText('已复制 BibTeX');
+ expect(await page.evaluate(()=>navigator.clipboard.readText())).toContain('author = {Jane Doe and 张三}');
+ await detail.getByRole('button',{name:'复制 GB/T 7714',exact:true}).click();
+ await expect(detail.getByRole('status')).toHaveText('已复制 GB/T 7714');
+ expect(await page.evaluate(()=>navigator.clipboard.readText())).toContain('DOE J, 张三. 合成论文甲[J]. 联调学报, 2026.');
+});

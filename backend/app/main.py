@@ -176,6 +176,9 @@ def create_app(config=None):
     from app.search_service import SearchService
 
     app.state.web_search = SearchService()
+    from app.paper_metadata import PaperLookup
+
+    app.state.paper_lookup = PaperLookup()
 
     async def get_db():
         # SQLite serializes short business transactions, including replay checks.

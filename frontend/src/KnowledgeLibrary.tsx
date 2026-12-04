@@ -6,12 +6,17 @@ import type {Resource} from './types';
 import {DetailPanel} from './layout/DetailPanel';
 import {LibraryFileList} from './LibraryFileList';
 import {KnowledgeUpload} from './KnowledgeUpload';
-import {courseLabel,formatBytes,type FolderScope,type KnowledgeFolder,type LibraryResult} from './knowledge-library';
+import {courseLabel,formatBytes,type FolderScope,type KnowledgeFolder,type LibraryResult,type PaperCitations,type PaperMetadata} from './knowledge-library';
 import './knowledge-library.css';
 
 const folderLabels: Record<FolderScope,string>={general:'文件夹',course:'课程',project:'课题'};
 type FolderEditor = {id?: string; revision?: number; name: string; parent_id: string; scope_type: FolderScope};
-type LibrarySourceDetail = Resource & {folder_id?: string | null};
+type LibrarySourceDetail = Resource & {
+ folder_id?:string|null;
+ metadata_pending?:boolean;
+ citations?:PaperCitations;
+ data:Resource['data'] & {doc_type?:'material'|'paper'|'homework';paper_metadata?:PaperMetadata};
+};
 
 function FolderTree({folders,parent=null,depth=0,selected,onSelect}:{
  folders:KnowledgeFolder[]; parent?:string|null; depth?:number; selected:string; onSelect:(id:string)=>void;
@@ -49,7 +54,9 @@ export function KnowledgeLibrary({onUseSource,onUseFolder,courseId}:{onUseSource
   }
  }
  const courses=useQuery({queryKey:['courses'],queryFn:()=>api<Resource[]>('/courses')});
- const detail=useQuery({queryKey:['knowledge','detail',selected],enabled:!!selected,queryFn:({signal})=>api<LibrarySourceDetail>('/knowledge/sources/'+selected,{signal})});
+ const detail=useQuery({queryKey:['knowledge','detail',selected],enabled:!!selected,queryFn:({signal})=>api<LibrarySourceDetail>('/knowledge/sources/'+selected,{signal}),refetchInterval:q=>q.state.data?.metadata_pending?1000:false});
+ const paper=detail.data?.data.doc_type==='paper'?detail.data.data.paper_metadata:undefined;
+ const citations=paper?detail.data?.citations:undefined;
  useEffect(()=>{setClassification(detail.data?.data.course_id||'');},[detail.data?.id,detail.data?.revision,selected]);
  useEffect(()=>{setFolderAssignment(detail.data?.folder_id??'');},[detail.data?.id,detail.data?.revision,detail.data?.folder_id,selected]);
  useEffect(()=>{setStatus('');setError('');},[selected]);
@@ -60,6 +67,11 @@ export function KnowledgeLibrary({onUseSource,onUseFolder,courseId}:{onUseSource
  useEffect(()=>{if(library.data&&offset>=library.data.total&&offset>0)setOffset(Math.max(0,Math.floor((library.data.total-1)/50)*50));},[library.data?.total,offset]);
  useEffect(()=>{if(courseId!==undefined)setCourse(courseId);},[courseId]);
  const refresh=async()=>{searchGeneration.current++;setHits(null);await q.invalidateQueries({queryKey:['knowledge']});await q.invalidateQueries({queryKey:['knowledge-sources']});};
+ async function copyCitation(text:string,label:string){
+  setStatus('');setError('');
+  try{await navigator.clipboard.writeText(text);setStatus(`已复制 ${label}`);}
+  catch{setError(`无法复制 ${label}`);}
+ }
  async function classify(){if(!detail.data||busy)return;const source=detail.data;const signature=`class:${source.id}:${source.revision}:${classification}`;setBusy(true);setError('');try{await api('/knowledge/sources/'+source.id+'/course',{method:'PATCH',headers:{'Idempotency-Key':operationKey(signature)},body:JSON.stringify({revision:source.revision,course_id:classification||null})});await refresh();keys.current.delete(signature);setStatus('分类已更新');}catch(e){setError(String(e));}finally{setBusy(false);}}
  async function remove(){if(!detail.data||busy||!window.confirm(`确认删除资料「${detail.data.data.filename}」？`))return;const source=detail.data;setBusy(true);setError('');try{await api('/knowledge/sources/'+source.id,{method:'DELETE',headers:{'Idempotency-Key':operationKey(`delete:${source.id}:${source.revision}`)},body:JSON.stringify({revision:source.revision})});setSelected('');await refresh();}catch(e){setError(String(e));}finally{setBusy(false);}}
  async function saveWeb(){const clean=url.trim();if(!clean||busy)return;setBusy(true);setError('');try{await api('/knowledge/web',{method:'POST',headers:{'Idempotency-Key':operationKey(`web:${clean}:${course}`)},body:JSON.stringify({url:clean,course_id:course&&course!=='unclassified'?course:null})});keys.current.delete(`web:${clean}:${course}`);setUrl('');await refresh();setStatus('网页资料已保存');}catch(e){setError(String(e));}finally{setBusy(false);}}
@@ -134,6 +146,16 @@ export function KnowledgeLibrary({onUseSource,onUseFolder,courseId}:{onUseSource
  {(error||status)&&!selected&&<p role={error?'alert':'status'} className="kb-status">{error||status}</p>}
  <DetailPanel className="knowledge-detail" open={!!selected} title="文件详情" onClose={()=>{if(!busy)setSelected('');}}><div className="kb-detailbody">{detail.isPending?<p role="status">正在读取文件…</p>:detail.error?<p role="alert">{String(detail.error)}</p>:detail.data&&<>
  <div className="kb-name">{detail.data.data.filename}</div><p className="kb-subtitle">{String(detail.data.data.format).toUpperCase()} · {formatBytes(library.data?.items.find(i=>i.id===selected)?.data.size_bytes)}</p>
+ {paper&&<section aria-label="论文信息">
+ {paper.title!==detail.data.data.filename&&<h3>{paper.title}</h3>}
+ {[paper.authors.join('、'),paper.venue,paper.year].some(Boolean)&&<p>{[paper.authors.join('、'),paper.venue,paper.year].filter(Boolean).join(' · ')}</p>}
+ {paper.doi&&<p>DOI {paper.doi}</p>}{paper.arxiv_id&&<p>arXiv {paper.arxiv_id}</p>}
+ {paper.abstract&&<p>{paper.abstract}</p>}
+ </section>}
+ {citations&&<div className="kb-actions">
+  <button type="button" className="kb-button" onClick={()=>void copyCitation(citations.bibtex,'BibTeX')}>复制 BibTeX</button>
+  <button type="button" className="kb-button" onClick={()=>void copyCitation(citations.gbt7714,'GB/T 7714')}>复制 GB/T 7714</button>
+ </div>}
  <label className="kb-field">所属课程<select aria-label="所属课程" value={classification} disabled={busy} onChange={e=>setClassification(e.target.value)}><option value="">未分类</option>{classification&&!courses.data?.some(c=>c.id===classification)&&<option value={classification}>原课程已移除</option>}{courses.data?.map(c=><option key={c.id} value={c.id}>{courseLabel(c,courses.data??[])}</option>)}</select></label>
  {folders.length>0&&<div className="kb-field"><label>所属文件夹<select aria-label="所属文件夹" value={folderAssignment} disabled={busy}
   onChange={event=>setFolderAssignment(event.target.value)}>

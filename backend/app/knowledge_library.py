@@ -21,6 +21,7 @@ def summary(config,owner,r,courses):
     return {'id':r.id,'kind':'knowledge_source','revision':r.revision,'data':{
         'filename':d.get('filename',d.get('title','资料')),'title':d.get('title',d.get('filename','资料')),
         'format':d.get('format','txt'),'source_type':d.get('source_type','web' if d.get('format')=='web' else 'document'),
+        'doc_type':d.get('doc_type','material'),
         'course_id':cid,'folder_id':r.folder_id,'course_name':course.data.get('name','未命名课程') if course else None,
         'course_missing':bool(cid and not course),'size_bytes':source_size(config,owner,d),
         'created_at':d.get('created_at'),'url':d.get('url'),'chunk_count':len(d.get('chunks',[])),

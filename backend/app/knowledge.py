@@ -10,7 +10,8 @@ from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import text as sql_text
-from app import knowledge_index, memories, store
+
+from app import bibliography, knowledge_index, memories, paper_metadata, store
 from app.db import Resource, now
 from app.knowledge_contracts import (
     CHUNK_OVERLAP,
@@ -23,6 +24,7 @@ from app.knowledge_contracts import (
     MAX_ZIP_SINGLE_MEMBER_BYTES,
     MAX_ZIP_UNCOMPRESSED_BYTES,
     SUPPORTED_EXTENSIONS,
+    PaperMetadata,
 )
 
 
@@ -36,7 +38,7 @@ def safe_filename(name):
 def validate_document(name, raw):
     fmt = SUPPORTED_EXTENSIONS.get(Path(name).suffix.lower())
     if not fmt:
-        raise HTTPException(422, "仅支持 PDF、DOCX、PPTX、XLSX、TXT、MD 资料")
+        raise HTTPException(422, "仅支持 PDF、DOCX、PPTX、XLSX、TXT、MD、BIB、RIS 资料")
     if len(raw) > MAX_FILE_BYTES:
         raise HTTPException(413, "资料不能超过20 MiB")
     if not raw:
@@ -77,7 +79,7 @@ def validate_document(name, raw):
                     raise ValueError()
         except (ValueError, OSError, zipfile.BadZipFile, RuntimeError):
             raise HTTPException(422, "Office资料无效、加密或解压后过大") from None
-    if fmt in {"txt", "md"}:
+    if fmt in {"txt", "md", "bib", "ris"}:
         try:
             text = raw.decode("utf-8-sig")
             if "\x00" in text:
@@ -131,9 +133,11 @@ def extract_document(path, fmt):
             content = page.extract_text() or ""
             parts.append((f"第{i + 1}页", content))
             total += len(content)
-            if total >= MAX_DOCUMENT_CHARS:
+            if i >= 1 and total >= MAX_DOCUMENT_CHARS:
                 break
-        return chunks_for(parts)
+        identifiers = "\n".join(content[:MAX_DOCUMENT_CHARS] for _, content in parts[:2])
+        doi, arxiv_id = paper_metadata.extract_ids(identifiers)
+        return (*chunks_for(parts), doi, arxiv_id)
     if fmt in {"txt", "md"}:
         text = Path(path).read_text(encoding="utf-8-sig")
     else:
@@ -141,9 +145,9 @@ def extract_document(path, fmt):
 
         text = MarkItDown(enable_plugins=False).convert(str(path)).text_content
     # Converted Office positions are paragraph positions, never fabricated page numbers.
-    return chunks_for(
+    return (*chunks_for(
         [(f"段落{i + 1}", p) for i, p in enumerate(re.split(r"\n\s*\n", text))]
-    )
+    ), None, None)
 
 
 def storage_path(config, owner, name):
@@ -174,14 +178,15 @@ async def check_course(db, owner, course_id):
         await store.owned(db, owner, course_id, "course")
 
 
-async def ensure_capacity(db, owner):
-    if len(await store.rows(db, owner, "knowledge_source")) >= MAX_SOURCES_PER_OWNER:
+async def ensure_capacity(db, owner, new_count=1):
+    if len(await store.rows(db, owner, "knowledge_source")) + new_count > MAX_SOURCES_PER_OWNER:
         raise HTTPException(422, "最多保存100份资料，请先整理")
 
 
-async def create_document(db, owner, config, name, raw, course_id, key):
+async def create_document(db, owner, app, name, raw, course_id, key):
     name = safe_filename(name)
     fmt = validate_document(name, raw)
+    config = app.state.config
     fingerprint = {
         "filename": name,
         "sha256": hashlib.sha256(raw).hexdigest(),
@@ -193,6 +198,10 @@ async def create_document(db, owner, config, name, raw, course_id, key):
     await check_course(db, owner, course_id)
     await ensure_capacity(db, owner)
     generation = db.info.get("data_generations", {}).get(owner, 0)
+    if fmt in {"bib", "ris"}:
+        return await import_references(
+            db, owner, raw, fmt, course_id, key, fingerprint, generation,
+        )
     semantic = await embedding_context(db, owner)
     # Release the authentication transaction before parsing; repeat all write checks after.
     await db.commit()
@@ -203,9 +212,13 @@ async def create_document(db, owner, config, name, raw, course_id, key):
     path.write_bytes(raw)
     try:
         async with asyncio.timeout(45):
-            chunks, truncated = await asyncio.to_thread(
+            chunks, truncated, doi, arxiv_id = await asyncio.to_thread(
                 extract_document, str(path), fmt
             )
+        paper = (
+            PaperMetadata(title=Path(name).stem or name, doi=doi, arxiv_id=arxiv_id)
+            if doi or arxiv_id else None
+        )
         inputs, blobs = await embed_source(semantic, owner, ident, chunks)
 
         await db.execute(sql_text("BEGIN IMMEDIATE"))
@@ -217,6 +230,14 @@ async def create_document(db, owner, config, name, raw, course_id, key):
             return replay.result
         await check_course(db, owner, course_id)
         await ensure_capacity(db, owner)
+        job = None
+        if paper:
+            consent = await paper_metadata.consent_revision(db, owner)
+            if consent is not None:
+                job = paper_metadata.EnrichmentJob(
+                    owner, ident, storage, paper, generation,
+                    await paper_metadata.current_epoch(db, owner), consent,
+                )
 
         async def op():
             r = Resource(
@@ -234,6 +255,10 @@ async def create_document(db, owner, config, name, raw, course_id, key):
                     "created_at": now().isoformat(),
                     "truncated": truncated,
                     "untrusted": True,
+                    **(
+                        {"doc_type": "paper", "paper_metadata": paper.model_dump(mode="json")}
+                        if paper else {}
+                    ),
                 },
             )
             db.add(r)
@@ -247,7 +272,6 @@ async def create_document(db, owner, config, name, raw, course_id, key):
             db, owner, "knowledge-document", key, fingerprint, op
         )
         await db.commit()
-        return result
     except BaseException as exc:
         path.unlink(missing_ok=True)
         if isinstance(exc, (HTTPException, asyncio.CancelledError)):
@@ -255,6 +279,55 @@ async def create_document(db, owner, config, name, raw, course_id, key):
         raise HTTPException(
             422, "资料解析失败、超时或文件损坏，请导出副本后重试"
         ) from None
+    if job:
+        paper_metadata.schedule_enrichment(app, job)
+    return result
+
+
+async def import_references(db, owner, raw, fmt, course_id, key, fingerprint, generation):
+    await db.commit()
+    try:
+        async with asyncio.timeout(45):
+            references = await asyncio.to_thread(
+                bibliography.parse_bibliography, raw.decode("utf-8-sig"), fmt,
+            )
+    except (ValueError, TimeoutError) as exc:
+        detail = str(exc) if isinstance(exc, ValueError) else "书目解析超时"
+        raise HTTPException(422, detail) from None
+    await db.execute(sql_text("BEGIN IMMEDIATE"))
+    if db.info["data_generations"].get(owner, 0) != generation:
+        raise HTTPException(409, "资料已清空，本次上传已取消，请重新选择")
+
+    async def op():
+        await check_course(db, owner, course_id)
+        await ensure_capacity(db, owner, len(references))
+        sources = []
+        created_at = now().isoformat()
+        for reference in references:
+            paper = reference.metadata
+            citation = bibliography.gbt7714(paper, reference.kind)
+            content = "\n".join(filter(None, (citation, paper.abstract)))
+            chunks, truncated = chunks_for([("书目记录", content)])
+            sources.append(Resource(owner_id=owner, kind="knowledge_source", data={
+                "filename": paper.title[:255],
+                "title": paper.title,
+                "format": fmt,
+                "course_id": course_id,
+                "doc_type": "paper",
+                "paper_metadata": paper.model_dump(mode="json"),
+                "citation_type": reference.kind,
+                "chunks": chunks,
+                "created_at": created_at,
+                "truncated": truncated,
+                "untrusted": True,
+            }))
+        db.add_all(sources)
+        await db.flush()
+        knowledge_index.schedule(db)
+        imported = [{"id": source.id, "revision": source.revision} for source in sources]
+        return {**imported[0], "imported": imported}
+
+    return await store.mutate(db, owner, "knowledge-document", key, fingerprint, op)
 
 
 async def create_web(db, owner, body, key):

@@ -76,6 +76,14 @@ class Resource(Base):
     )
 
 
+class PaperEnrichment(Base):
+    __tablename__ = "paper_enrichments"
+    source_id: Mapped[str] = mapped_column(
+        String, ForeignKey("resources.id", ondelete="CASCADE"), primary_key=True
+    )
+    data: Mapped[dict] = mapped_column(JSON)
+
+
 class Receipt(Base):
     __tablename__ = "receipts"
     __table_args__ = (UniqueConstraint("owner_id", "scope", "key"),)

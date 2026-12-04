@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy import delete, select
 
 from app import knowledge_folders, store
-from app.db import Folder, Receipt, Resource
+from app.db import Folder, PaperEnrichment, Receipt, Resource
 
 
 def data_router(get_db, current_user):
@@ -48,11 +48,18 @@ def data_router(get_db, current_user):
             if r.kind == "knowledge_source" and r.data.get("storage_name"):
                 path = storage_path(request.app.state.config, str(user.id), r.data["storage_name"])
                 knowledge_files[r.data["storage_name"]] = base64.b64encode(path.read_bytes()).decode()
+        enriched = {
+            row.source_id: row.data
+            for row in await db.scalars(
+                select(PaperEnrichment).join(Resource).where(Resource.owner_id == str(user.id))
+            )
+        }
         return {
             "knowledge_files_base64": knowledge_files,
             "schema_version": 2,
             "resources": [
-                knowledge_folders.source_view(r) if r.folder_id else store.view(r)
+                knowledge_folders.source_view(r, enriched.get(r.id))
+                if r.kind == "knowledge_source" else store.view(r)
                 for r in resources
             ],
             "folders": await knowledge_folders.list_folders(db, str(user.id)),

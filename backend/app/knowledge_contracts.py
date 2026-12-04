@@ -16,8 +16,8 @@ MAX_ZIP_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 MAX_ZIP_SINGLE_MEMBER_BYTES = 25 * 1024 * 1024
 MAX_PDF_PAGES = 500
 
-DocumentFormat = Literal["pdf", "docx", "pptx", "xlsx", "txt", "md"]
-KnowledgeFormat = Literal["pdf", "docx", "pptx", "xlsx", "txt", "md", "web"]
+DocumentFormat = Literal["pdf", "docx", "pptx", "xlsx", "txt", "md", "bib", "ris"]
+KnowledgeFormat = Literal["pdf", "docx", "pptx", "xlsx", "txt", "md", "bib", "ris", "web"]
 SUPPORTED_EXTENSIONS: dict[str, DocumentFormat] = {
     ".pdf": "pdf",
     ".docx": "docx",
@@ -25,6 +25,8 @@ SUPPORTED_EXTENSIONS: dict[str, DocumentFormat] = {
     ".xlsx": "xlsx",
     ".txt": "txt",
     ".md": "md",
+    ".bib": "bib",
+    ".ris": "ris",
 }
 
 KnowledgeId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -114,6 +116,33 @@ class KnowledgeChunk(StrictModel):
     location: str = Field(min_length=1, max_length=500)
 
 
+class PaperMetadata(StrictModel):
+    title: str
+    authors: list[str] = Field(default_factory=list)
+    year: int | None = None
+    venue: str | None = None
+    doi: str | None = None
+    arxiv_id: str | None = None
+    abstract: str | None = None
+
+
+class PaperEnrichmentSettings(StrictModel):
+    enabled: bool = Field(strict=True)
+
+
+class PaperEnrichmentStatus(PaperEnrichmentSettings):
+    search_enabled: bool
+
+
+class DocumentReceipt(StrictModel):
+    id: str
+    revision: int
+
+
+class BibliographyReceipt(DocumentReceipt):
+    imported: list[DocumentReceipt]
+
+
 class KnowledgeSourceData(StrictModel):
     filename: str = Field(min_length=1, max_length=255)
     title: str = Field(min_length=1, max_length=300)
@@ -127,6 +156,8 @@ class KnowledgeSourceData(StrictModel):
     size_bytes: int | None = Field(default=None, ge=0)
     truncated: bool = False
     untrusted: bool = True
+    doc_type: Literal["material", "paper", "homework"] = "material"
+    paper_metadata: PaperMetadata | None = None
 
 
 class KnowledgeDelete(StrictModel):

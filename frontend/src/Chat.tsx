@@ -29,6 +29,7 @@ import {useChatDocuments,ChatDocumentControls,DOC_ACCEPT,isDocFile} from './chat
 import {KnowledgeManager} from './KnowledgeManager';
 import {scrollWithinWorkspace} from './layout/scrollWithin';
 const labels: Record<string, string> = {
+  academic_search: "检索学术论文",
   get_current_time: "核对当前日期",
   get_student_context: "读取学习设置",
   start_timetable_import: "请求打开教务",
