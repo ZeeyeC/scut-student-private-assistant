@@ -82,6 +82,23 @@ class ChatImageModel(TextTimetableModel):
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         text = next(str(m.content) for m in reversed(messages) if isinstance(m, HumanMessage))
         last = messages[-1]
+        if text == "把两份资料整理到复习课题":
+            if not isinstance(last, ToolMessage):
+                call = {"name": "list_documents", "args": {}, "id": "organize-list", "type": "tool_call"}
+            elif last.name == "list_documents":
+                documents = json.loads(last.content)["documents"]
+                plan = {
+                    "new_folders": [{"ref": "review", "name": "复习课题", "scope_type": "project"}],
+                    "moves": [
+                        {"document_id": item["id"], "revision": item["revision"], "destination": {"new_folder_ref": "review"}}
+                        for item in documents
+                    ],
+                }
+                call = {"name": "move_and_tag_documents", "args": {"plan": plan}, "id": "organize-write", "type": "tool_call"}
+            else:
+                content = "资料整理已完成。" if '"organized_documents"' in last.content else "已取消资料整理。"
+                return ChatResult(generations=[ChatGeneration(message=AIMessage(content=content))])
+            return ChatResult(generations=[ChatGeneration(message=AIMessage(content="", tool_calls=[call]))])
         if text in {"资料里的作业是什么", "总结这些课程资料"}:
             if isinstance(last, ToolMessage):
                 result=json.loads(last.content)

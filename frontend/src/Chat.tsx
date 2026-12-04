@@ -62,6 +62,8 @@ const labels: Record<string, string> = {
   set_task_status: "更新作业状态",
   delete_fixed_event: "删除固定事项",
   set_task_deadline: "更新截止时间",
+  create_material_folder: "准备新建资料文件夹",
+  move_and_tag_documents: "准备资料整理预览",
 };
 export function ChatPage({ embedded = false, courseEntry = false, reviewOutside=false, focusThreadId, focusSourceId, focusFolderId, focusRequest = 0 }: { embedded?: boolean; courseEntry?: boolean; reviewOutside?:boolean;focusThreadId?: string; focusSourceId?:string; focusFolderId?:string; focusRequest?: number }) {
   const q = useQueryClient(),

@@ -20,6 +20,44 @@ async function seed(page:Page){
  });
 }
 
+test('chat previews a complete organization and applies it only after approval', async ({page})=>{
+ await enter(page);
+ await seed(page);
+ const inventory=async()=>page.request.get('/api/knowledge/library').then(response=>response.json());
+ const folders=async()=>page.request.get('/api/knowledge/folders').then(response=>response.json());
+ const initial=await inventory();
+ await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'助手',exact:true}).click();
+ const send=async()=>{
+  await page.getByLabel('给助手的消息').fill('把两份资料整理到复习课题');
+  await page.getByRole('button',{name:'发送',exact:true}).click();
+ };
+ const approval=page.getByRole('region',{name:'助手操作确认'});
+ const preview=approval.locator('[aria-label="资料整理预览"]');
+ await send();
+ await expect(preview).toContainText('复习课题（课题）');
+ await expect(preview).toContainText('微积分讲义.md');
+ await expect(preview).toContainText('课堂笔记.txt');
+ await expect(preview.getByText('未放入文件夹 → 复习课题',{exact:true})).toHaveCount(2);
+ expect(await folders()).toEqual([]);
+ expect(await inventory()).toEqual(initial);
+ await approval.getByRole('button',{name:'拒绝',exact:true}).click();
+ await expect(page.locator('.message.assistant').last()).toContainText('已取消资料整理');
+ expect(await folders()).toEqual([]);
+ expect(await inventory()).toEqual(initial);
+
+ await send();
+ await expect(preview).toBeVisible();
+ await page.reload();
+ await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'助手',exact:true}).click();
+ await expect(preview).toContainText('课堂笔记.txt');
+ await approval.getByRole('button',{name:'批准并执行',exact:true}).click();
+ await expect(page.locator('.message.assistant').last()).toContainText('资料整理已完成');
+ const created=await folders();
+ expect(created).toHaveLength(1);
+ expect(created[0].path).toBe('复习课题');
+ expect((await inventory()).items.map((item:{data:{folder_id:string}})=>item.data.folder_id)).toEqual([created[0].id,created[0].id]);
+});
+
 test('nested folder selection scopes the next question without sending automatically',async({page})=>{
  await enter(page); await seed(page);
  const other=await page.evaluate(async()=>{

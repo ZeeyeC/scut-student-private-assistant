@@ -6,9 +6,19 @@ import {Button} from './components/ui/button';
 import {ConflictReview, type ConflictReport} from './ConflictReview';
 import {constraintInput} from './constraint-time';
 
-const labels:Record<string,string>={commit_import:'确认保存',commit_plan:'确认保存计划',set_task_status:'更新作业状态',set_task_deadline:'更新截止时间',delete_fixed_event:'删除固定事项'};
+const labels:Record<string,string>={commit_import:'确认保存',commit_plan:'确认保存计划',set_task_status:'更新作业状态',set_task_deadline:'更新截止时间',delete_fixed_event:'删除固定事项',create_material_folder:'新建资料文件夹',move_and_tag_documents:'整理资料'};
 const conflictKinds=new Set(['calendar_event','timetable','timetable_recognition','timetable_text','course_change']);
 type ApprovalAction={name:string;args:Record<string,any>};
+const organizationTools=new Set(['create_material_folder','move_and_tag_documents']);
+type OrganizationPreview={
+  new_folders:{ref:string;path:string;scope_type:'course'|'project'|'general'}[];
+  moves:{document_id:string;title:string;from_path:string|null;to_path:string|null;tags_before:string[];tags_after:string[]}[];
+};
+function organizationPreview(approval:Resource|undefined, action:ApprovalAction):OrganizationPreview|undefined {
+  const preview=approval?.data.knowledge_preview as OrganizationPreview|undefined;
+  if(!preview || !Array.isArray(preview.new_folders) || !Array.isArray(preview.moves))return;
+  if(action.name==='create_material_folder' ? preview.new_folders.length===1 && !preview.moves.length : preview.moves.length>0)return preview;
+}
 function externalServer(action:ApprovalAction) {
   return /^mcp_([a-z][a-z0-9]{0,19})_[A-Za-z0-9_-]+$/.exec(action.name)?.[1];
 }
@@ -59,6 +69,10 @@ export function approvalOperation(approval:Resource,runId:string,decision:Decisi
     for(let i=0;i<evidence.length;i++) {
       const entry=evidence[i], action=actions[i] as ApprovalAction, resource=entry.resource;
       if(JSON.stringify(entry.action)!==JSON.stringify(action))throw new Error('待确认参数已变化，请刷新核对');
+      if(organizationTools.has(action.name)) {
+        if(actions.length!==1 || !organizationPreview(approval,action))throw new Error(approval.data.knowledge_preview_error || '资料整理预览不完整，无法批准');
+        continue;
+      }
       if(externalServer(action))continue;
       if(entry.fetching || entry.error || !resource)throw new Error('准确内容尚未读取，无法批准');
       if(resource.revision!==action.args.revision)throw new Error('内容版本已变化，请拒绝后重新提出请求');
@@ -106,7 +120,7 @@ function ApprovalContent({id,runId,onResume}:ApprovalProps) {
   const approval=useQuery({queryKey:['approval',id],queryFn:()=>api<Resource>('/agent/approvals/'+id),refetchInterval:15000});
   const actions:ApprovalAction[]=Array.isArray(approval.data?.data.actions)?approval.data.data.actions:[];
   const sources=useQueries({queries:actions.map(action=>{
-    const [kind, target]=externalServer(action) ? ['external-mcp',undefined] : action.name==='delete_fixed_event'
+    const [kind, target]=externalServer(action) || organizationTools.has(action.name) ? ['approval-action',undefined] : action.name==='delete_fixed_event'
       ? ['fixed-events',action.args.event_id]
       : action.args.draft_id ? ['drafts',action.args.draft_id] : ['tasks',action.args.task_id];
     return {queryKey:[kind==='fixed-events'?'approval-fixed-event':kind==='drafts'?'approval-draft':'approval-task',target],queryFn:()=>api<Resource>(`/${kind}/${target}`),enabled:!!target,refetchInterval:15000};
@@ -149,7 +163,7 @@ function ApprovalContent({id,runId,onResume}:ApprovalProps) {
     {evidence.map((entry,i)=><div key={`${entry.action.name}:${entry.action.args.draft_id || entry.action.args.task_id || entry.action.args.event_id}:${i}`}>
       <h3>{labels[entry.action.name] || entry.action.name}</h3>
       {!!entry.error && <p role="alert">准确内容读取失败：{String(entry.error)}</p>}
-      {externalServer(entry.action)?<>
+      {organizationTools.has(entry.action.name)?<OrganizationReview preview={organizationPreview(approval.data,entry.action)}/>:externalServer(entry.action)?<>
         <p>批准后将以下参数发送给外部服务 {externalServer(entry.action)}。</p>
         <pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{JSON.stringify(entry.action.args,null,2)}</pre>
       </>:!entry.resource?<p role="status">正在读取准确内容…</p>:<>
@@ -180,6 +194,24 @@ function ApprovalContent({id,runId,onResume}:ApprovalProps) {
     {pending && !busy && <><p role="status">决定结果尚未确认；重试会使用同一请求核对，避免重复执行。</p><Button type="button" variant="outline" onClick={()=>void decide(pending.body.decision)}>重试同一次决定</Button></>}
     {error && <p role="alert">{error}</p>}
   </section>;
+}
+
+function OrganizationReview({preview}:{preview:OrganizationPreview|undefined}) {
+  if(!preview)return null;
+  const scopeLabels={course:'课程',project:'课题',general:'文件夹'};
+  return <div aria-label="资料整理预览">
+    {!!preview.new_folders.length && <>
+      <h4>待建文件夹</h4>
+      <ul>{preview.new_folders.map(folder=><li key={folder.ref}>{folder.path}（{scopeLabels[folder.scope_type]}）</li>)}</ul>
+    </>}
+    {!!preview.moves.length && <>
+      <h4>资料移动</h4>
+      <ul>{preview.moves.map(move=><li key={move.document_id}>
+        <strong>{move.title}</strong><p>{move.from_path ?? '未放入文件夹'} → {move.to_path ?? '未放入文件夹'}</p>
+        {move.tags_after.length>move.tags_before.length && <p>新增标签 {move.tags_after.filter(tag=>!move.tags_before.includes(tag)).join('、')}</p>}
+      </li>)}</ul>
+    </>}
+  </div>;
 }
 
 function when(value:string,zone='Asia/Shanghai') {

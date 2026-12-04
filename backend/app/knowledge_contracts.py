@@ -47,6 +47,46 @@ class FolderAssignment(StrictModel):
     folder_id: KnowledgeId | None
 
 
+class FolderTarget(StrictModel):
+    folder_id: KnowledgeId | None = None
+    new_folder_ref: KnowledgeId | None = None
+
+    @model_validator(mode="after")
+    def one_target(self):
+        if bool(self.folder_id) == bool(self.new_folder_ref):
+            raise ValueError("请选择一个已有文件夹或本次新建的文件夹")
+        return self
+
+
+class PlannedFolder(StrictModel):
+    ref: KnowledgeId
+    name: FolderName
+    parent: FolderTarget | None = None
+    scope_type: FolderScope = "general"
+
+
+class PlannedDocumentMove(StrictModel):
+    document_id: KnowledgeId
+    revision: int = Field(ge=1, strict=True)
+    destination: FolderTarget | None
+    tags: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]] = Field(
+        default_factory=list, max_length=20
+    )
+
+
+class CreateMaterialFolderArgs(StrictModel):
+    plan: FolderCreate
+
+
+class OrganizeMaterialsPlan(StrictModel):
+    new_folders: list[PlannedFolder] = Field(default_factory=list, max_length=20)
+    moves: list[PlannedDocumentMove] = Field(min_length=1, max_length=MAX_SOURCES_PER_OWNER)
+
+
+class MoveAndTagDocumentsArgs(StrictModel):
+    plan: OrganizeMaterialsPlan
+
+
 class ScopedRAGQuery(StrictModel):
     query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
     folder_id: KnowledgeId | None = None

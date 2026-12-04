@@ -45,6 +45,39 @@ def schedule(db):
         index.schedule()
 
 
+async def update_document_organization(db, source, folder_id, tags):
+    if source.folder_id == folder_id and source.data.get("tags", []) == tags:
+        return
+
+    # Advancing the resource revision rebuilds its FTS rows and deletes the
+    # embeddings. Folder/tag edits leave the indexed text unchanged.
+    vectors = (await db.execute(
+        text(f"""
+            SELECT v.chunk_id, v.privacy_epoch, v.dim, v.embedding
+            FROM chunk_vectors AS v
+            JOIN document_chunks AS c ON c.id = v.chunk_id AND c.revision = v.revision
+            JOIN resources AS r ON r.id = c.document_id AND r.revision = c.revision
+            {OWNER_SETTINGS}
+            WHERE r.id = :id AND r.owner_id = :owner AND v.privacy_epoch = {EPOCH}
+        """),
+        {"id": source.id, "owner": source.owner_id},
+    )).mappings().all()
+    source.folder_id = folder_id
+    if source.data.get("tags", []) != tags:
+        source.data = {**source.data, "tags": tags}
+    source.revision += 1
+    await db.flush()
+    if vectors:
+        await db.execute(
+            text("""
+                INSERT INTO chunk_vectors (chunk_id, revision, privacy_epoch, dim, embedding)
+                VALUES (:chunk_id, :revision, :privacy_epoch, :dim, :embedding)
+            """),
+            [dict(row, revision=source.revision) for row in vectors],
+        )
+    schedule(db)
+
+
 async def invalidate_owner(db, owner):
     await db.execute(
         text("""

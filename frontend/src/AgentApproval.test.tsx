@@ -23,6 +23,34 @@ async function render(draft:Resource|undefined, conflict:unknown=report, failed=
 
 function approveTag(html:string) {return html.match(/<button[^>]*>批准并执行<\/button>/)?.[0] || '';}
 
+it('shows the server-owned folder and move preview and keeps rejection available when preview is missing',async()=>{
+  const {AgentApproval, approvalOperation}=await import('./AgentApproval');
+  const action={name:'move_and_tag_documents',args:{plan:{moves:[]}}};
+  const preview={
+    new_folders:[{ref:'review',path:'期末复习 / 资料',scope_type:'project'}],
+    moves:[{document_id:'doc-1',title:'课程讲义.pdf',from_path:'旧文件夹',to_path:'期末复习 / 资料',tags_before:[],tags_after:['必读']}],
+  };
+  const request={...approval,data:{...approval.data,actions:[action],knowledge_preview:preview}};
+  const q=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:Infinity}}});
+  q.setQueryData(['approval','approval-1'],request);
+  const renderCard=()=>renderToStaticMarkup(createElement(QueryClientProvider,{client:q},createElement(AgentApproval,{id:'approval-1',runId:'run-1',onResume:()=>{}})));
+  const html=renderCard();
+  expect(html).toContain('待建文件夹');
+  expect(html).toContain('课程讲义.pdf');
+  expect(html).toContain('旧文件夹 → 期末复习 / 资料');
+  expect(html).toContain('新增标签 必读');
+  expect(approveTag(html)).not.toContain(' disabled=');
+  expect(approvalOperation(request,'run-1','approve',[{action}],{}).body.decision).toBe('approve');
+
+  const invalid={...request,data:{...request.data,knowledge_preview:undefined,knowledge_preview_error:'资料已变化'}};
+  q.setQueryData(['approval','approval-1'],invalid);
+  const blocked=renderCard();
+  expect(blocked).toContain('资料已变化');
+  expect(approveTag(blocked)).toContain(' disabled=');
+  expect(approvalOperation(invalid,'run-1','reject',[],{}).body.decision).toBe('reject');
+  q.clear();
+});
+
 it('reviews the exact parameters and source of an external MCP action',async()=>{
   const {AgentApproval, approvalOperation} = await import('./AgentApproval');
   const action={name:'mcp_fixture_record',args:{draft_id:'remote-item',text:'发送给外部服务'}};
