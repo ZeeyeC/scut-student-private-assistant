@@ -1,9 +1,8 @@
 """Owned source inventory; classification edits preserve canonical text/originals."""
 from datetime import datetime
-from pathlib import Path
 
 from fastapi import HTTPException
-from app import knowledge,memories,store
+from app import knowledge,knowledge_folders,memories,store
 
 
 def source_size(config,owner,data):
@@ -22,15 +21,19 @@ def summary(config,owner,r,courses):
     return {'id':r.id,'kind':'knowledge_source','revision':r.revision,'data':{
         'filename':d.get('filename',d.get('title','资料')),'title':d.get('title',d.get('filename','资料')),
         'format':d.get('format','txt'),'source_type':d.get('source_type','web' if d.get('format')=='web' else 'document'),
-        'course_id':cid,'course_name':course.data.get('name','未命名课程') if course else None,
+        'course_id':cid,'folder_id':r.folder_id,'course_name':course.data.get('name','未命名课程') if course else None,
         'course_missing':bool(cid and not course),'size_bytes':source_size(config,owner,d),
         'created_at':d.get('created_at'),'url':d.get('url'),'chunk_count':len(d.get('chunks',[])),
         'truncated':bool(d.get('truncated'))}}
 
 
-async def inventory(db,owner,config,*,course_id=None,unclassified=False,query='',sort='newest',offset=0,limit=50):
+async def inventory(db,owner,config,*,course_id=None,folder_id=None,unclassified=False,query='',sort='newest',offset=0,limit=50):
     if course_id and unclassified:raise HTTPException(422,'不能同时选择课程与未分类')
     resources=await store.rows(db,owner,'knowledge_source')
+    folders = None
+    if folder_id:
+        await knowledge_folders.owned(db, owner, folder_id)
+        folders = await knowledge_folders.subtree(db, owner, folder_id)
     courses={r.id:r for r in await store.rows(db,owner,'course')}
     # Deleted course categories remain selectable only if actually referenced by
     # this owner's saved sources. Other users' course IDs reveal no existence.
@@ -45,6 +48,7 @@ async def inventory(db,owner,config,*,course_id=None,unclassified=False,query=''
     categories.sort(key=lambda c:(c['missing'],c['name'],c['id']))
     q=query.strip().casefold()
     filtered=[r for r in resources if (not course_id or r.data.get('course_id')==course_id)
+              and (folders is None or r.folder_id in folders)
               and (not unclassified or not r.data.get('course_id'))
               and (not q or q in str(r.data.get('filename','')).casefold() or q in str(r.data.get('title','')).casefold())]
     if sort=='name':filtered.sort(key=lambda r:(str(r.data.get('filename',r.data.get('title',''))).casefold(),r.id))

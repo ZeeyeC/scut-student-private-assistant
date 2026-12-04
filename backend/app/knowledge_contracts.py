@@ -1,8 +1,8 @@
 """Contracts for owner-scoped knowledge sources, chunks, and search."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, StringConstraints, model_validator
 
 from app.contracts import StrictModel
 
@@ -26,6 +26,46 @@ SUPPORTED_EXTENSIONS: dict[str, DocumentFormat] = {
     ".txt": "txt",
     ".md": "md",
 }
+
+KnowledgeId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+FolderName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80, pattern=r"^[^/\\\x00-\x1f]+$")]
+FolderScope = Literal["course", "project", "general"]
+
+
+class FolderCreate(StrictModel):
+    name: FolderName
+    parent_id: KnowledgeId | None = None
+    scope_type: FolderScope = "general"
+
+
+class FolderEdit(FolderCreate):
+    revision: int = Field(ge=1, strict=True)
+
+
+class FolderAssignment(StrictModel):
+    revision: int = Field(ge=1, strict=True)
+    folder_id: KnowledgeId | None
+
+
+class ScopedRAGQuery(StrictModel):
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    folder_id: KnowledgeId | None = None
+    course_id: KnowledgeId | None = None
+    document_ids: list[KnowledgeId] | None = Field(default=None, max_length=100)
+    top_k: int = Field(default=6, ge=1, le=20)
+
+
+class RAGHit(StrictModel):
+    chunk_id: str
+    document_id: str
+    document_title: str
+    folder_path: str | None = None
+    content: str
+    score: float
+    source_type: Literal["fts5", "vector", "hybrid"]
+    location: str
+    url: str | None = None
+    untrusted: Literal[True] = True
 
 
 class KnowledgeChunk(StrictModel):
@@ -86,6 +126,7 @@ class KnowledgeSearchRequest(StrictModel):
     query: str = Field(min_length=1, max_length=500)
     source_ids: list[str] | None = Field(default=None, max_length=100)
     course_id: str | None = Field(default=None, max_length=100)
+    folder_id: KnowledgeId | None = None
     limit: int = Field(default=8, ge=1, le=20)
 
     @model_validator(mode="after")

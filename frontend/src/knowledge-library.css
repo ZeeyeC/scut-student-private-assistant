@@ -13,6 +13,14 @@
 .knowledge-library .kb-chip[aria-pressed=true]{background:var(--workspace-selected);color:var(--workspace-accent);}
 .knowledge-library .kb-chip small{font-size:11px;color:inherit;opacity:.8;}
 .knowledge-library .kb-toolbar{display:flex;justify-content:space-between;gap:12px;margin-bottom:19px;align-items:center;}
+.kb-folders{margin-bottom:16px;color:var(--workspace-ink);}
+.kb-folders summary{cursor:pointer;color:var(--workspace-muted);font-size:13px;overflow-wrap:anywhere;}
+.kb-folder-tree{list-style:none;margin:4px 0;padding-inline-start:14px;min-width:0;}
+.kb-folder-tree button svg{flex:none;}
+.kb-folders .kb-actions{flex-wrap:wrap;gap:8px;}
+.kb-folder-form{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-top:12px;}
+.kb-folder-form label{flex:1 1 130px;min-width:0;}
+.kb-folder-form input,.kb-folder-form select{width:100%;min-width:0;}
 .knowledge-library .kb-search{display:flex;flex-direction:row;align-items:center;gap:8px;background:var(--workspace-paper);border:1px solid var(--workspace-line);border-radius:8px;padding:9px 11px;flex:1;max-width:310px;color:var(--workspace-muted);min-width:0;margin:0;}
 .knowledge-library .kb-search input{border:0;background:transparent;min-width:0;width:100%;font-size:13px;padding:1px 0;outline-offset:4px;}
 .knowledge-library .kb-search svg{width:16px;height:16px;flex:none;stroke-width:1.6;}

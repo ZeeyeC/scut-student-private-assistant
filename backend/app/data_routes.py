@@ -4,8 +4,8 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy import delete, select
 
-from app import store
-from app.db import Receipt, Resource
+from app import knowledge_folders, store
+from app.db import Folder, Receipt, Resource
 
 
 def data_router(get_db, current_user):
@@ -51,7 +51,11 @@ def data_router(get_db, current_user):
         return {
             "knowledge_files_base64": knowledge_files,
             "schema_version": 2,
-            "resources": [store.view(r) for r in resources],
+            "resources": [
+                knowledge_folders.source_view(r) if r.folder_id else store.view(r)
+                for r in resources
+            ],
+            "folders": await knowledge_folders.list_folders(db, str(user.id)),
             "images_png_base64": images,
             "asset_files_base64": files,
         }
@@ -121,6 +125,7 @@ def data_router(get_db, current_user):
         generations=db.info.get("data_generations",{})
         generations[str(user.id)]=generations.get(str(user.id),0)+1
         await db.execute(delete(Resource).where(Resource.owner_id == str(user.id)))
+        await db.execute(delete(Folder).where(Folder.owner_id == str(user.id)))
         await db.execute(delete(Receipt).where(Receipt.owner_id == str(user.id)))
         return {"deleted": True}
 

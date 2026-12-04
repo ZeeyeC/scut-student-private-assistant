@@ -182,9 +182,9 @@ function Workspace({ local = false }: { local?: boolean }) {
           ) : page === "tasks" ? (
             <TasksPage tab={navigation.taskTab} onTab={taskTab=>go({page:'tasks',taskTab})} taskId={navigation.taskId} focusRequest={navigation.request} createRequested={createTaskRequested} onCreateHandled={()=>setCreateTaskRequested(false)}/>
           ) : page === "assistant" ? (
-            <ChatPage focusThreadId={reviewThread} focusRequest={reviewRequest} focusSourceId={navigation.sourceId}/>
+            <ChatPage focusThreadId={reviewThread} focusRequest={reviewRequest} focusSourceId={navigation.sourceId} focusFolderId={navigation.folderId}/>
           ) : page === 'knowledge' ? (
-            <KnowledgeLibrary courseId={navigation.courseId} onUseSource={sourceId=>go({page:'assistant',sourceId})}/>
+            <KnowledgeLibrary courseId={navigation.courseId} onUseSource={sourceId=>go({page:'assistant',sourceId})} onUseFolder={folderId=>go({page:'assistant',folderId})}/>
           ) : (
             <Settings local={local} />
           )}

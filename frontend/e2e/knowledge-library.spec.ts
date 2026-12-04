@@ -20,6 +20,55 @@ async function seed(page:Page){
  });
 }
 
+test('nested folder selection scopes the next question without sending automatically',async({page})=>{
+ await enter(page); await seed(page);
+ const other=await page.evaluate(async()=>{
+  const csrf=(await(await fetch('/api/csrf')).json()).csrf_token;
+  const response=await fetch('/api/knowledge/folders',{method:'POST',
+   headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,'Idempotency-Key':crypto.randomUUID()},
+   body:JSON.stringify({name:'别的文件夹'})});
+  if(!response.ok)throw new Error(await response.text());
+  return response.json();
+ });
+ await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'课程资料',exact:true}).click();
+ await page.locator('.kb-folders > summary').click();
+ await page.getByRole('button',{name:'新建文件夹',exact:true}).click();
+ await page.getByLabel('文件夹名称').fill('复习课题');
+ await page.getByLabel('文件夹类型',{exact:true}).selectOption('project');
+ await page.getByRole('button',{name:'保存文件夹',exact:true}).click();
+ await expect(page.getByRole('button',{name:'复习课题 课题'})).toHaveAttribute('aria-pressed','true');
+ await page.getByRole('button',{name:'新建文件夹',exact:true}).click();
+ await page.getByLabel('文件夹名称').fill('子目录');
+ await page.getByRole('button',{name:'保存文件夹',exact:true}).click();
+ await expect(page.getByRole('button',{name:'子目录 文件夹'})).toHaveAttribute('aria-pressed','true');
+
+ await page.getByRole('button',{name:'所有文件夹',exact:true}).click();
+ for(const [filename,folder] of [['微积分讲义.md','复习课题 / 子目录'],['课堂笔记.txt',other.path]]){
+  await page.getByRole('button',{name:`查看 ${filename}`,exact:true}).click();
+  const detail=page.getByRole('dialog',{name:'文件详情'});
+  await detail.getByLabel('所属文件夹',{exact:true}).selectOption({label:folder});
+  await detail.getByRole('button',{name:'保存文件夹归属',exact:true}).click();
+  await expect(detail.getByRole('status')).toContainText('文件夹设置已保存');
+  await detail.getByRole('button',{name:'关闭文件详情'}).click();
+ }
+ await page.getByRole('button',{name:'复习课题 课题'}).click();
+ await expect(page.locator('.kb-file')).toHaveCount(1);
+ await expect(page.getByRole('button',{name:'查看 微积分讲义.md'})).toBeVisible();
+ const folders=await page.request.get('/api/knowledge/folders').then(response=>response.json());
+ const parent=folders.find((folder:{name:string})=>folder.name==='复习课题');
+ let sends=0;
+ page.on('request',request=>{if(request.method()==='POST'&&request.url().endsWith('/api/agent/runs'))sends++;});
+ await page.getByRole('button',{name:'用这个文件夹提问'}).click();
+ await expect(page.getByLabel('已选资料文件夹')).toContainText('复习课题');
+ expect(sends).toBe(0);
+ await page.getByLabel('给助手的消息').fill('资料里的作业是什么');
+ const run=page.waitForRequest(request=>request.method()==='POST'&&request.url().endsWith('/api/agent/runs'));
+ await page.getByRole('button',{name:'发送',exact:true}).click();
+ expect((await run).postDataJSON().folder_id).toBe(parent.id);
+ await expect(page.locator('.message.assistant').last()).toContainText('微积分讲义.md');
+ await expect(page.locator('.message.assistant').last()).not.toContainText('课堂笔记.txt');
+});
+
 test('standalone library preserves all files, groups the sidebar and reclassifies a real source',async({page})=>{
  await enter(page);const courses=await seed(page);const math=courses.find((c:any)=>c.data.name==='高等数学');
  await page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'课程资料',exact:true}).click();

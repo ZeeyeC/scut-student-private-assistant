@@ -104,9 +104,12 @@ export function docFormatBadge(name: string): string {
   return name.slice(dot + 1).toUpperCase().slice(0, 4) || 'DOC';
 }
 
+type SelectedFolder = {id: string; path: string};
+
 export function useChatDocuments() {
   const [documents, setDocuments] = useState<PendingDocument[]>([]);
   const [selectedSources, setSelectedSources] = useState<SelectedSource[]>([]);
+  const [selectedFolder, setSelectedFolder] = useState<SelectedFolder | null>(null);
   const [error, setError] = useState('');
   const [keys, setKeys] = useState(() => ({
     runKey: crypto.randomUUID(),
@@ -117,6 +120,7 @@ export function useChatDocuments() {
   const locked = useRef(false);
   const currentDocs = useRef<PendingDocument[]>([]);
   const currentSources = useRef<SelectedSource[]>([]);
+  const currentFolder = useRef<SelectedFolder | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
   const rollKeys = () => {
@@ -131,8 +135,10 @@ export function useChatDocuments() {
     locked.current = false;
     currentDocs.current = [];
     currentSources.current = [];
+    currentFolder.current = null;
     setDocuments([]);
     setSelectedSources([]);
+    setSelectedFolder(null);
     setError('');
     rollKeys();
   };
@@ -167,6 +173,10 @@ export function useChatDocuments() {
 
   const attachSource = (raw: Resource | SelectedSource) => {
     if (locked.current) return;
+    if (currentFolder.current) {
+      setError('请先移除文件夹范围，再添加单份资料。');
+      return;
+    }
     const source = toSelectedSource(raw);
     if (currentSources.current.some((s) => s.id === source.id)) {
       setError('');
@@ -208,6 +218,10 @@ export function useChatDocuments() {
 
   const add = (files: File[]): Promise<void> => {
     if (locked.current) return Promise.resolve();
+    if (currentFolder.current) {
+      setError('请先移除文件夹范围，再添加单份资料。');
+      return Promise.resolve();
+    }
     const epoch = generation.current;
     const task = queue.current.then(async () => {
       if (epoch !== generation.current || locked.current) return;
@@ -290,11 +304,34 @@ export function useChatDocuments() {
     if (id && !sourceIds.includes(id)) sourceIds.push(id);
   }
 
+  const attachFolder = (folder: SelectedFolder) => {
+    if (locked.current) return false;
+    if (currentSources.current.length || currentDocs.current.length) {
+      setError('请先移除已添加的资料，再选择文件夹范围。');
+      return false;
+    }
+    generation.current++;
+    currentFolder.current = folder;
+    setSelectedFolder(folder);
+    setError('');
+    rollKeys();
+    return true;
+  };
+
+  const detachFolder = () => {
+    if (locked.current) return;
+    currentFolder.current = null;
+    setSelectedFolder(null);
+    setError('');
+    rollKeys();
+  };
+
   return {
     documents,
     selectedSources,
+    selectedFolder,
     sourceIds: sourceIds.slice(0, MAX_DOC_COUNT),
-    totalCount: documents.length + selectedSources.length,
+    totalCount: documents.length + selectedSources.length + Number(!!selectedFolder),
     runKey: keys.runKey,
     threadKey: keys.threadKey,
     error,
@@ -302,6 +339,8 @@ export function useChatDocuments() {
     add,
     remove,
     attachSource,
+    attachFolder,
+    detachFolder,
     detachSource,
     toggleSource,
     onSend,
@@ -376,6 +415,15 @@ export function ChatDocumentControls({
               </button>
             </span>
           ))}
+        </div>
+      )}
+      {state.selectedFolder && (
+        <div className="chat-source-tokens" aria-label="已选资料文件夹">
+          <span className="chat-source-token">
+            <span>{state.selectedFolder.path}</span>
+            <button type="button" className="chat-source-token-remove" disabled={disabled}
+              aria-label="移除文件夹范围" onClick={state.detachFolder}>×</button>
+          </span>
         </div>
       )}
       {state.error && <p role="alert">{state.error}</p>}

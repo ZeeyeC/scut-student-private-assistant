@@ -170,7 +170,7 @@ def test_upgrade_old_database_serves_keyword_then_rebuilds_both_indexes(tmp_path
             assert not (index.root / "vectors").exists()
             assert read_rows(
                 tmp_path / "test.db", "SELECT version_num FROM alembic_version"
-            ) == [("0003",)]
+            ) == [("0004",)]
             assert (
                 read_rows(tmp_path / "test.db", "SELECT revision FROM chunk_vectors")
                 == []

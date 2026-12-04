@@ -1,11 +1,13 @@
 """Scoped full-text lookup and derived vector rows in the business SQLite database."""
 
-from collections import defaultdict
-from dataclasses import dataclass
 import json
 import re
+from collections import defaultdict
+from dataclasses import dataclass
 
 from sqlalchemy import text
+
+from app.knowledge_folders import SUBTREE
 
 
 @dataclass(frozen=True)
@@ -163,19 +165,21 @@ async def memory_vectors(db, owner, epoch, records):
     return vectors if len(vectors) == len(records) else []
 
 
-def scope_parameters(owner, source_ids, course_id, unclassified):
+def scope_parameters(owner, source_ids, course_id, unclassified, folder_id=None):
     return {
         "owner": owner,
         "source_ids": None if source_ids is None else json.dumps(source_ids),
         "course": course_id,
+        "folder": folder_id,
         "unclassified": unclassified,
     }
 
 
-SCOPE = """
+SCOPE = f"""
     r.owner_id = :owner AND r.kind = 'knowledge_source'
     AND (:source_ids IS NULL OR r.id IN (SELECT value FROM json_each(:source_ids)))
     AND (:course IS NULL OR json_extract(r.data, '$.course_id') = :course)
+    AND (:folder IS NULL OR r.folder_id IN ({SUBTREE}))
     AND (NOT :unclassified OR coalesce(json_extract(r.data, '$.course_id'), '') = '')
     AND c.revision = r.revision
 """
@@ -183,7 +187,7 @@ SCOPE = """
 HIT_COLUMNS = """
     c.id, c.revision, c.document_id AS source_id, c.source_chunk_id AS chunk_id,
     json_extract(r.data, '$.title') AS title, json_extract(r.data, '$.filename') AS filename,
-    c.location, c.content AS text, json_extract(r.data, '$.url') AS url
+    c.location, c.content AS text, json_extract(r.data, '$.url') AS url, r.folder_id
 """
 
 

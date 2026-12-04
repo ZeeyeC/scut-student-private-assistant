@@ -63,7 +63,7 @@ const labels: Record<string, string> = {
   delete_fixed_event: "删除固定事项",
   set_task_deadline: "更新截止时间",
 };
-export function ChatPage({ embedded = false, courseEntry = false, reviewOutside=false, focusThreadId, focusSourceId, focusRequest = 0 }: { embedded?: boolean; courseEntry?: boolean; reviewOutside?:boolean;focusThreadId?: string; focusSourceId?:string; focusRequest?: number }) {
+export function ChatPage({ embedded = false, courseEntry = false, reviewOutside=false, focusThreadId, focusSourceId, focusFolderId, focusRequest = 0 }: { embedded?: boolean; courseEntry?: boolean; reviewOutside?:boolean;focusThreadId?: string; focusSourceId?:string; focusFolderId?:string; focusRequest?: number }) {
   const q = useQueryClient(),
     [threadId, setThreadId] = useState(focusThreadId ?? ""),
     [runId, setRunId] = useState(""),
@@ -76,6 +76,8 @@ export function ChatPage({ embedded = false, courseEntry = false, reviewOutside=
     [showConstraints,setShowConstraints] = useState(false);
   const [historyOpen,setHistoryOpen]=useState(false);
   const [navigating,setNavigating]=useState(false);
+  const [resolvedFolderFocus,setResolvedFolderFocus]=useState('');
+  const folderFocusPending=!!focusFolderId&&resolvedFolderFocus!==focusFolderId;
   const image = useChatImage();
   const documents = useChatDocuments();
   const documentInput = useRef<HTMLInputElement>(null);
@@ -109,6 +111,17 @@ export function ChatPage({ embedded = false, courseEntry = false, reviewOutside=
     }).catch(e=>{if(!abort.signal.aborted&&viewEpoch.current===view)setError(String(e));});
     return ()=>abort.abort();
   },[focusSourceId,focusRequest]);
+  useEffect(()=>{
+    if(!focusFolderId)return;
+    const abort=new AbortController(), view=viewEpoch.current;
+    if(activeRun.current){setError('请结束当前请求后再选用文件夹。');return;}
+    api<{id:string;path:string}>('/knowledge/folders/'+encodeURIComponent(focusFolderId),{signal:abort.signal}).then(folder=>{
+      if(abort.signal.aborted||viewEpoch.current!==view)return;
+      if(activeRun.current){setError('请结束当前请求后再选用文件夹。');return;}
+      if(documents.attachFolder(folder))setResolvedFolderFocus(folder.id);
+    }).catch(e=>{if(!abort.signal.aborted&&viewEpoch.current===view)setError(String(e));});
+    return ()=>abort.abort();
+  },[focusFolderId,focusRequest]);
   useEffect(() => {
     if (!focusThreadId) return;
     viewEpoch.current++;setNavigating(false);image.clear();documents.clear();setImageRun(null);activeRun.current='';setMessages([]); setRunId(""); setApprovalId(""); setStatus(""); setError(""); setRunning(false);
@@ -221,14 +234,15 @@ export function ChatPage({ embedded = false, courseEntry = false, reviewOutside=
     return () => abort.abort();
   }, [runId, epoch]);
   async function sendMessage(text:string){
-      if ((!text.trim() && !image.images.length && !documents.totalCount) || activeRun.current || navigating) return;
+      if ((!text.trim() && !image.images.length && !documents.totalCount) || activeRun.current || navigating || folderFocusPending) return;
       const attached=[...image.images], attachedDocs=[...documents.documents], attachedSources=[...documents.selectedSources];
-      const hasAttachments=!!(attached.length||attachedDocs.length||attachedSources.length);
+      const folderId=documents.selectedFolder?.id;
+      const hasAttachments=!!(attached.length||attachedDocs.length||attachedSources.length||folderId);
       const signature=image.runKey+documents.runKey;
       if(batchKeys.current.signature!==signature)batchKeys.current={signature,runKey:crypto.randomUUID(),threadKey:crypto.randomUUID()};
       const keys={...batchKeys.current};
       let sourceIds:string[]=[];
-      text=text.trim() || (documents.totalCount?"总结这些课程资料":attached.length>1?"识别这些作业截图":"识别这张作业截图");
+      text=text.trim() || (folderId?"总结这个文件夹的资料":documents.totalCount?"总结这些课程资料":attached.length>1?"识别这些作业截图":"识别这张作业截图");
       image.freeze();if(hasAttachments)documents.freeze();
       const owner='request:'+crypto.randomUUID();activeRun.current=owner;
       setError("");
@@ -258,7 +272,7 @@ export function ChatPage({ embedded = false, courseEntry = false, reviewOutside=
         if(activeRun.current!==owner)return;
         const r = await api<Resource>("/agent/runs", {
           method: "POST",
-          body: JSON.stringify({ thread_id: tid, message: text, ...(sourceIds.length?{source_ids:sourceIds}:{}), ...(attached.length?{attachments:attached.map(item=>({kind:"assignment_image",asset_id:item.assetId,consent:true}))}:{}) }),
+          body: JSON.stringify({ thread_id: tid, message: text, ...(folderId?{folder_id:folderId}:{}), ...(sourceIds.length?{source_ids:sourceIds}:{}), ...(attached.length?{attachments:attached.map(item=>({kind:"assignment_image",asset_id:item.assetId,consent:true}))}:{}) }),
           headers:hasAttachments?{"Idempotency-Key":keys.runKey}:{},
         });
         if(activeRun.current!==owner)return;
@@ -269,7 +283,7 @@ export function ChatPage({ embedded = false, courseEntry = false, reviewOutside=
         if(hasAttachments&&attached.every(item=>item.assetId)&&attachedDocs.every(item=>item.sourceId)&&tid){
           try{
             // Replay the exact operation key: reusable sources cannot identify a run.
-            const recovered=await api<Resource>('/agent/runs',{method:'POST',headers:{'Idempotency-Key':keys.runKey},body:JSON.stringify({thread_id:tid,message:text,...(sourceIds.length?{source_ids:sourceIds}:{}),...(attached.length?{attachments:attached.map(item=>({kind:'assignment_image',asset_id:item.assetId,consent:true}))}:{})})});
+            const recovered=await api<Resource>('/agent/runs',{method:'POST',headers:{'Idempotency-Key':keys.runKey},body:JSON.stringify({thread_id:tid,message:text,...(folderId?{folder_id:folderId}:{}),...(sourceIds.length?{source_ids:sourceIds}:{}),...(attached.length?{attachments:attached.map(item=>({kind:'assignment_image',asset_id:item.assetId,consent:true}))}:{})})});
             if(activeRun.current!==owner)return;
             if(recovered){if(attached.length)setImageRun(recovered);setRunId(recovered.id);activeRun.current=recovered.id;syncRun(recovered);image.clear();documents.clear();if(recovered.data.message===text)runtime.thread.composer.setText("");else setError("已恢复原图片消息，新的文字说明请另行发送。");return;}
           }catch{/* Keep selection and stable operation keys for explicit retry. */}
@@ -372,6 +386,11 @@ export function ChatPage({ embedded = false, courseEntry = false, reviewOutside=
             {running&&imageRun.id===runId&&<button type="button" onClick={()=>void actOnImage('cancel')}>取消图片识别</button>}
           </div>}
           <ComposerPrimitive.Root className="composer">
+            {folderFocusPending&&<div className="chat-source-tokens">
+              <button type="button" className="workspace-button" onClick={()=>{
+                viewEpoch.current++;setResolvedFolderFocus(focusFolderId??'');setError('');
+              }}>取消选用文件夹</button>
+            </div>}
             <ChatImageControls state={image} disabled={running||!!approvalId||navigating} onPickDocuments={()=>documentInput.current?.click()}/>
             <ChatDocumentControls state={documents} disabled={running||!!approvalId||navigating} onPickFiles={()=>documentInput.current?.click()}/>
             <input ref={documentInput} hidden multiple type="file" accept={DOC_ACCEPT} aria-label="选择课程资料" disabled={running||!!approvalId||navigating} onChange={e=>{if(e.target.files?.length)void documents.add(Array.from(e.target.files));e.target.value="";}}/>
@@ -382,7 +401,7 @@ export function ChatPage({ embedded = false, courseEntry = false, reviewOutside=
               placeholder="说说你想安排什么"
               aria-label="给助手的消息"
             />
-            <div className="composer-bottom"><span/>{(image.images.length||documents.totalCount)?<button type="button" className="workspace-button" aria-label="发送" disabled={running||!!approvalId||navigating} onClick={()=>void sendMessage(composerInput.current?.value??'')}><ArrowUp size={16}/>发送</button>:<ComposerPrimitive.Send className="workspace-button" disabled={!!approvalId||navigating}><ArrowUp size={16}/>发送</ComposerPrimitive.Send>}</div>
+            <div className="composer-bottom"><span/>{(image.images.length||documents.totalCount)?<button type="button" className="workspace-button" aria-label="发送" disabled={running||!!approvalId||navigating||folderFocusPending} onClick={()=>void sendMessage(composerInput.current?.value??'')}><ArrowUp size={16}/>发送</button>:<ComposerPrimitive.Send className="workspace-button" disabled={!!approvalId||navigating||folderFocusPending}><ArrowUp size={16}/>发送</ComposerPrimitive.Send>}</div>
           </ComposerPrimitive.Root>
           {!!(image.images.length||documents.totalCount)&&<p className="chat-image-disclosure">发送附件的相关内容将交给已配置的模型</p>}
         </ThreadPrimitive.Root></ImageDropArea>

@@ -330,16 +330,24 @@ async def embed_source(context, owner, ident, chunks):
     return inputs, await index.embed_if_available(inputs)
 
 
-async def search_sources(db, owner, query, source_ids=None, course_id=None, limit=8, *, unclassified=False):
+async def search_sources(
+    db, owner, query, source_ids=None, course_id=None, limit=8, *,
+    unclassified=False, folder_id=None, scoped=False,
+):
+    from app import knowledge_folders
+    from app.knowledge_contracts import RAGHit
+
     if not query.strip() or len(query) > 500:
         raise HTTPException(422, "检索词应为1至500字")
     await check_course(db, owner, course_id)
+    if folder_id:
+        await knowledge_folders.owned(db, owner, folder_id)
     if source_ids is not None:
         for sid in source_ids:
             await store.owned(db, owner, sid, "knowledge_source")
 
-    limit = min(8, limit)
-    scope = knowledge_index.scope_parameters(owner, source_ids, course_id, unclassified)
+    limit = min(20 if scoped else 8, limit)
+    scope = knowledge_index.scope_parameters(owner, source_ids, course_id, unclassified, folder_id)
     keyword = await knowledge_index.keyword_hits(db, query, scope, 2 * limit)
     context = await embedding_context(db, owner)
     scores = {}
@@ -365,17 +373,34 @@ async def search_sources(db, owner, query, source_ids=None, course_id=None, limi
                 }
                 scores = {key: score for key, score in scores.items() if key in semantic}
 
-    ranked = {h["id"]: (h, 1 / (60 + rank)) for rank, h in enumerate(keyword, 1)}
+    ranked = {
+        h["id"]: (h, 1 / (60 + rank), "fts5") for rank, h in enumerate(keyword, 1)
+    }
     for rank, (ident, score) in enumerate(scores.items(), 1):
         if score["score"] >= 0.5 or ident in ranked:
-            ranked[ident] = (semantic[ident], ranked.get(ident, (None, 0))[1] + 1 / (60 + rank))
+            keyword_score = ranked[ident][1] if ident in ranked else 0
+            ranked[ident] = (
+                semantic[ident], keyword_score + 1 / (60 + rank),
+                "hybrid" if keyword_score else "vector",
+            )
 
     items = []
-    for hit, score in sorted(ranked.values(), key=lambda pair: (-pair[1], pair[0]["id"]))[:limit]:
-        items.append({
-            name: hit[name]
-            for name in ("source_id", "chunk_id", "title", "filename", "location", "text", "url")
-        } | {"score": score, "untrusted": True})
+    folders = await knowledge_folders.all_folders(db, owner) if scoped and ranked else {}
+    for hit, score, source_type in sorted(ranked.values(), key=lambda row: (-row[1], row[0]["id"]))[:limit]:
+        if scoped:
+            folder = folders.get(hit["folder_id"])
+            items.append(RAGHit(
+                document_id=hit["source_id"], chunk_id=hit["chunk_id"],
+                document_title=hit["title"] or hit["filename"] or "资料",
+                folder_path=knowledge_folders.view(folder, folders)["path"] if folder else None,
+                content=hit["text"], score=score, source_type=source_type,
+                location=hit["location"], url=hit["url"],
+            ).model_dump())
+        else:
+            items.append({
+                name: hit[name]
+                for name in ("source_id", "chunk_id", "title", "filename", "location", "text", "url")
+            } | {"score": score, "untrusted": True})
     return {"items": items, "mode": "semantic+keyword" if scores else "keyword"}
 
 

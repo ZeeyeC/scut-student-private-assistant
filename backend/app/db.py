@@ -3,7 +3,15 @@ from uuid import UUID, uuid4
 
 from fastapi_users_db_sqlalchemy import SQLAlchemyBaseUserTableUUID
 from fastapi_users_db_sqlalchemy.access_token import SQLAlchemyBaseAccessTokenTableUUID
-from sqlalchemy import JSON, DateTime, Integer, String, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Integer,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -29,6 +37,25 @@ class LocalProfile(Base):
     owner_id: Mapped[UUID] = mapped_column(index=True)
 
 
+class Folder(Base):
+    __tablename__ = "folders"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "id"),
+        ForeignKeyConstraint(
+            ["owner_id", "parent_id"], ["folders.owner_id", "folders.id"],
+            ondelete="CASCADE",
+        ),
+    )
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid4()))
+    owner_id: Mapped[str] = mapped_column(String)
+    name: Mapped[str] = mapped_column(String)
+    parent_id: Mapped[str | None] = mapped_column(String)
+    scope_type: Mapped[str] = mapped_column(String, default="general")
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
 class Resource(Base):
     """Versioned student aggregates; payloads are validated by domain schemas."""
 
@@ -39,6 +66,9 @@ class Resource(Base):
     owner_id: Mapped[str] = mapped_column(String, index=True)
     kind: Mapped[str] = mapped_column(String, index=True)
     revision: Mapped[int] = mapped_column(Integer, default=1)
+    folder_id: Mapped[str | None] = mapped_column(
+        String, ForeignKey("folders.id", ondelete="SET NULL"), index=True
+    )
     data: Mapped[dict] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(
