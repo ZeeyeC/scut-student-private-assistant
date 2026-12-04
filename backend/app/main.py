@@ -152,6 +152,7 @@ def create_app(config=None):
                 await app.state.gateway.aclose()
             await semantic_index.close()
             await app.state.web_search.close()
+            await app.state.browser_bridge.close()
             await engine.dispose()
             lock.unlink(missing_ok=True)
 
@@ -168,6 +169,8 @@ def create_app(config=None):
         if request.url.path == "/api/integrations/search":
             # Field names are user-controlled in malformed credential requests.
             detail = "联网搜索设置格式无效"
+        elif request.url.path == "/api/local/browser-bridge/register":
+            detail = "校园浏览器桥接注册格式无效"
         return JSONResponse({"detail": detail}, status_code=422)
 
     app.state.config, app.state.sessions = config, sessions
@@ -179,6 +182,13 @@ def create_app(config=None):
     from app.paper_metadata import PaperLookup
 
     app.state.paper_lookup = PaperLookup()
+    from app.browser_bridge import (
+        BrowserBridgeClient,
+        browser_bridge_router,
+        local_browser_bridge_router,
+    )
+
+    app.state.browser_bridge = BrowserBridgeClient()
 
     async def get_db():
         # SQLite serializes short business transactions, including replay checks.
@@ -201,6 +211,12 @@ def create_app(config=None):
 
         app.include_router(local_tools_router(config, current_user, get_db))
         app.include_router(external_mcp_router(get_db, current_user))
+        app.include_router(
+            local_browser_bridge_router(app.state.browser_bridge, current_user)
+        )
+        app.include_router(
+            browser_bridge_router(app.state.browser_bridge, current_user)
+        )
         app.state.local_session_lock = asyncio.Lock()
     app.state.get_db, app.state.current_user = get_db, current_user
 
@@ -283,6 +299,7 @@ def create_app(config=None):
                 "project-completion-v1",
                 "desktop-workspace-v1",
                 "desktop-import-bridge-v1",
+                "campus-browser-bridge-v1",
             ],
             "model_configured": bool(config.text_model and config.model_api_key),
             "vision_configured": bool(config.vision_model and config.model_api_key),
@@ -392,7 +409,12 @@ def create_app(config=None):
 
         @app.get("/{path:path}", include_in_schema=False)
         async def spa(path: str):
-            if path == "api" or path.startswith("api/"):
+            if (
+                path == "api"
+                or path.startswith("api/")
+                or path == "bridge"
+                or path.startswith("bridge/")
+            ):
                 return JSONResponse({"detail": "Not Found"}, status_code=404)
             return FileResponse(dist / "index.html")
 

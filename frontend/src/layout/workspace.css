@@ -291,3 +291,25 @@ input[type=checkbox]{accent-color:var(--workspace-accent);width:16px;height:16px
 .course-homework .guide-actions{margin-top:12px;}
 .after-class-notices{position:fixed;top:16px;right:20px;z-index:90;width:min(420px,calc(100vw - 40px));}
 .after-class-notices .card{margin:0 0 8px;box-shadow:0 4px 18px #18203b18;}
+
+/* Desktop macOS main window: immersive fused titlebar & campus browser toggle.
+   Strictly scoped to body[data-pet-layout] so web UI and PetTodoPanel remain untouched. */
+.campus-browser-toggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:4px 10px;border:1px solid var(--workspace-button-border);border-radius:6px;background:var(--workspace-paper);color:var(--workspace-muted);font-size:12px;line-height:1.4;white-space:nowrap;}
+.campus-browser-toggle:hover{background:var(--workspace-soft);color:var(--workspace-ink);}
+.campus-browser-toggle[aria-pressed=true]{background:var(--workspace-selected);border-color:var(--workspace-accent);color:var(--workspace-accent);font-weight:500;}
+.campus-browser-toggle svg{width:15px;height:15px;flex:none;stroke-width:1.7;}
+@media(max-width:639px){
+  .campus-browser-toggle{padding:5px 7px;gap:0;}
+  .campus-browser-toggle>span{display:none;}
+}
+body[data-pet-layout]:not([data-pet-fullscreen="true"]) .workspace-shell>.workspace-sidebar{padding-top:calc(var(--pet-titlebar-inset,28px) + 16px);}
+body[data-pet-layout]:not([data-pet-fullscreen="true"]) .workspace-shell>main{padding-top:calc(var(--workspace-padding-top) + max(8px,calc(var(--pet-titlebar-inset,28px) - 20px)));}
+body[data-pet-layout]:not([data-pet-fullscreen="true"]) .detail-panel>header{padding-top:calc(20px + var(--pet-titlebar-inset,28px));}
+body[data-pet-layout]:not([data-pet-fullscreen="true"]) .after-class-notices{top:calc(16px + var(--pet-titlebar-inset,28px));}
+@media(max-width:639px){
+  body[data-pet-layout]:not([data-pet-fullscreen="true"]) .workspace-shell>.workspace-sidebar{padding-top:calc(var(--pet-titlebar-inset,28px) + 14px);}
+  body[data-pet-layout]:not([data-pet-fullscreen="true"]) .workspace-shell>main{padding-top:calc(var(--pet-titlebar-inset,28px) + 14px);}
+}
+@media(max-height:560px){
+  body[data-pet-layout]:not([data-pet-fullscreen="true"]) .workspace-shell>main.assistant-main{padding-top:calc(var(--pet-titlebar-inset,28px) + 8px);}
+}

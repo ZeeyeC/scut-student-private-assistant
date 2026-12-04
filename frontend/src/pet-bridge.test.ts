@@ -6,7 +6,8 @@ const script = readFileSync(new URL("../../campus-pet/Resources/Bridge.js", impo
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 
 function bridge() {
-  const states: string[] = [], events: { type: string; detail?: unknown }[] = [];
+  const states: unknown[] = [], events: { type: string; detail?: unknown }[] = [];
+  const cssProps = new Map<string, string>();
   let workspaceReady = false;
   let reviewVisible = true, response = { state: "approval", review_thread_id: "older-thread" }, failed = false;
   let changed = () => {};
@@ -14,12 +15,13 @@ function bridge() {
   let timerId = 0;
   const listeners = new Map<string, (event: unknown) => void>();
   const window: any = {
-    webkit: { messageHandlers: { petState: { postMessage: (state: string) => states.push(state) } } },
+    webkit: { messageHandlers: { petState: { postMessage: (state: unknown) => states.push(state) } } },
     addEventListener: (name: string, listener: (event: unknown) => void) => listeners.set(name, listener),
     dispatchEvent: (event: { type: string }) => { events.push(event); listeners.get(event.type)?.(event); return true; },
   };
   const document = {
-    head: { append: () => {} }, body: { dataset: {} }, defaultView: window,
+    documentElement: { style: { setProperty: (name: string, value: string) => cssProps.set(name, value) } },
+    head: { append: () => {} }, body: { dataset: {} as Record<string, string> }, defaultView: window,
     createElement: () => ({}), addEventListener: () => {},
     querySelectorAll: () => [{ textContent: "助手", click: () => {} }],
     querySelector: (selector: string) => selector === ".workspace-shell [data-page-id]" ? (workspaceReady ? {} : null) : selector === ".review-panel" && reviewVisible ? {} : null,
@@ -35,7 +37,7 @@ function bridge() {
     clearTimeout: (id: number) => timers.delete(id),
   });
   return {
-    states, events, window,
+    states, events, window, document, cssProps,
     ready:()=>{workspaceReady=true;changed();},
     removeChat: () => { reviewVisible = false; changed(); },
     setState: (state: string) => { response = { ...response, state }; },
@@ -60,7 +62,7 @@ describe("native pet bridge", () => {
     const app = bridge(); await flush();
     await app.window.__campusPet.showReview();
     expect(app.events.find(event => event.type === "campus-pet-review")?.detail).toEqual({ threadId: "older-thread" });
-    expect(app.states.every(state => ["idle", "thinking", "replying", "approval", "error"].includes(state))).toBe(true);
+    expect(app.states.every(state => typeof state === "string" && ["idle", "thinking", "replying", "approval", "error"].includes(state))).toBe(true);
   });
   it("shows connection errors and resynchronizes after recovery while outside chat", async () => {
     const app = bridge(); await flush(); app.removeChat(); app.offline(true);
@@ -78,6 +80,34 @@ describe("native pet bridge", () => {
     expect(app.window.__campusPet.navigate('日程')).toBe(true);
     expect(app.window.__campusPet.navigate({page:'tasks',taskId:'task-B'})).toBe(true);
     expect(app.events.at(-1)?.detail).toEqual({page:'tasks',taskId:'task-B'});
+  });
+
+  it("exposes campus browser controls and syncs immersive window chrome without polluting mood states", async () => {
+    const app = bridge(); await flush();
+    expect(app.events.some(event => event.type === "campus-browser-ready")).toBe(true);
+    expect(app.document.body.dataset.petFullscreen).toBe("false");
+    expect(app.cssProps.get("--pet-titlebar-inset")).toBe("28px");
+    expect(app.window.__campusBrowser.getState()).toEqual({ open: false, url: "", title: "" });
+
+    app.window.dispatchEvent({ type: "campus-browser-state", detail: { open: true, url: "https://jw.scut.edu.cn", title: "教务系统" } });
+    expect(app.window.__campusBrowser.getState()).toEqual({ open: true, url: "https://jw.scut.edu.cn", title: "教务系统" });
+
+    app.window.__campusPet.windowChrome({ titlebarInset: 32, fullscreen: false });
+    expect(app.document.body.dataset.petFullscreen).toBe("false");
+    expect(app.cssProps.get("--pet-titlebar-inset")).toBe("32px");
+
+    app.window.__campusPet.windowChrome({ titlebarInset: 32, fullscreen: true });
+    expect(app.document.body.dataset.petFullscreen).toBe("true");
+    expect(app.cssProps.get("--pet-titlebar-inset")).toBe("0px");
+
+    app.window.__campusBrowser.toggle();
+    app.window.__campusBrowser.open("https://sso.scut.edu.cn");
+    app.window.__campusBrowser.close();
+    expect(app.states.slice(-3)).toEqual([
+      { channel: "campus-browser-v1", command: "toggle" },
+      { channel: "campus-browser-v1", command: "open", payload: { url: "https://sso.scut.edu.cn" } },
+      { channel: "campus-browser-v1", command: "close" },
+    ]);
   });
 
 });

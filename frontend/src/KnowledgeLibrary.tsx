@@ -4,6 +4,7 @@ import {Folder,Plus,Search,Link as LinkIcon} from 'lucide-react';
 import {api} from './api';
 import type {Resource} from './types';
 import {DetailPanel} from './layout/DetailPanel';
+import {CampusBrowserToggle} from './components/CampusBrowserToggle';
 import {LibraryFileList} from './LibraryFileList';
 import {KnowledgeUpload} from './KnowledgeUpload';
 import {courseLabel,formatBytes,type FolderScope,type KnowledgeFolder,type LibraryResult,type PaperCitations,type PaperMetadata} from './knowledge-library';
@@ -99,7 +100,7 @@ export function KnowledgeLibrary({onUseSource,onUseFolder,courseId}:{onUseSource
   return true;
  }) : folders;
  return <section className="knowledge-library" aria-label="课程资料库">
- <header className="kb-heading"><div><h1>课程资料</h1><p className="kb-subtitle">{course==='unclassified'?'未分类':course?library.data?.courses.find(c=>c.id===course)?.name||'课程资料':'全部文件'} · {library.data?.total??0} 份</p></div><button className="kb-button kb-primary" type="button" onClick={()=>setUpload(true)}><Plus size={16}/>上传资料</button></header>
+ <header className="kb-heading"><div><h1>课程资料</h1><p className="kb-subtitle">{course==='unclassified'?'未分类':course?library.data?.courses.find(c=>c.id===course)?.name||'课程资料':'全部文件'} · {library.data?.total??0} 份</p></div><div className="kb-heading-actions"><CampusBrowserToggle/><button className="kb-button kb-primary" type="button" onClick={()=>setUpload(true)}><Plus size={16}/>上传资料</button></div></header>
  <div className="kb-courses" aria-label="按课程筛选"><button className="kb-chip" type="button" aria-pressed={!course} onClick={()=>setCourse('')}>全部 <small>{library.data?.all_count??0}</small></button>{library.data?.courses.map((c,i)=><button type="button" className="kb-chip" key={c.id} aria-pressed={course===c.id} onClick={()=>setCourse(c.id)}>{c.name}{library.data!.courses.filter(v=>v.name===c.name).length>1?` · ${i+1}`:''} <small>{c.count}</small></button>)}<button type="button" className="kb-chip" aria-pressed={course==='unclassified'} onClick={()=>setCourse('unclassified')}>未分类 <small>{library.data?.unclassified_count??0}</small></button></div>
  <details className="kb-folders">
   <summary>文件夹{selectedFolder&&` · ${selectedFolder.path}`}</summary>

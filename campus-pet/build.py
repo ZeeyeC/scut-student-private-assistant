@@ -58,7 +58,7 @@ cache.mkdir(exist_ok=True)
 subprocess.run([
     "xcrun", "swiftc", "-swift-version", "5", "-O", "-module-cache-path", str(cache),
     "-target", platform.machine() + "-apple-macosx13.0",
-    "-framework", "AppKit", "-framework", "WebKit",
+    "-framework", "AppKit", "-framework", "WebKit", "-framework", "Network",
     *[str(path) for path in sorted((root / "Sources").glob("*.swift"))],
     "-o", str(macos / "CampusPet"),
 ], check=True)

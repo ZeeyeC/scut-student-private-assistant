@@ -16,7 +16,25 @@
       nativeRequests.set(requestId, {resolve, reject, timer});
       window.webkit.messageHandlers.petState.postMessage({channel:'school-import-v1',requestId,command,payload});
     })};
+    let browserState = { open: false, url: '', title: '' };
+    window.addEventListener('campus-browser-state', event => {
+      const detail = event?.detail;
+      if (detail && typeof detail === 'object') {
+        browserState = {
+          open: Boolean(detail.open),
+          url: typeof detail.url === 'string' ? detail.url : '',
+          title: typeof detail.title === 'string' ? detail.title : '',
+        };
+      }
+    });
+    window.__campusBrowser = {
+      toggle: () => window.webkit.messageHandlers.petState.postMessage({ channel: 'campus-browser-v1', command: 'toggle' }),
+      open: (url) => window.webkit.messageHandlers.petState.postMessage({ channel: 'campus-browser-v1', command: 'open', payload: typeof url === 'string' && url ? { url } : {} }),
+      close: () => window.webkit.messageHandlers.petState.postMessage({ channel: 'campus-browser-v1', command: 'close' }),
+      getState: () => ({ ...browserState }),
+    };
     window.dispatchEvent(new Event('campus-native-ready'));
+    window.dispatchEvent(new Event('campus-browser-ready'));
   }
   let lastState = '';
   let desiredPage = '助手';
@@ -38,6 +56,16 @@
   `;
   document.head.append(style);
   document.body.dataset.petLayout = window.innerWidth < 640 ? 'compact' : 'full';
+  document.body.dataset.petFullscreen = 'false';
+  document.documentElement?.style?.setProperty('--pet-titlebar-inset', '28px');
+  const applyWindowChrome = (chrome) => {
+    if (!chrome || typeof chrome !== 'object') return;
+    const fullscreen = Boolean(chrome.fullscreen);
+    const rawInset = Number(chrome.titlebarInset);
+    const inset = fullscreen ? 0 : Math.max(0, Math.min(64, Number.isFinite(rawInset) ? rawInset : 28));
+    document.body.dataset.petFullscreen = fullscreen ? 'true' : 'false';
+    document.documentElement?.style?.setProperty('--pet-titlebar-inset', `${inset}px`);
+  };
   const navigate = (target) => {
     let page;
     if(typeof target === 'string' && pages.includes(target))page=target;
@@ -97,6 +125,7 @@
   window.__campusPet = {
     navigate,
     layout: (compact) => { document.body.dataset.petLayout = compact ? 'compact' : 'full'; },
+    windowChrome: applyWindowChrome,
     showReview: async () => {
       try { await refreshState(); } catch { notify('error'); }
       navigate('助手');

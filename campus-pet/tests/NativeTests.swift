@@ -7,6 +7,7 @@ struct NativeTests {
             _ = NSApplication.shared
             runBrowserLaunchPolicyTests()
             runWorkspaceWindowTests()
+            runCampusBrowserTests()
             runPetTodoPanelTests()
             runPetAssetTests()
             let date = ScheduleReminder.parseDate("2026-10-18T00:30:00+08:00")!

@@ -33,6 +33,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var launchingImports = Set<String>()
     var assistant: NSWindow!
     var webView: WKWebView!
+    var splitController: WorkspaceSplitViewController!
+    var browserBridgeServer: CampusBrowserBridgeServer?
+    var bridgeRegistrationTask: Task<Void, Never>?
     var statusItem: NSStatusItem!
     var lastAnimationTime = ProcessInfo.processInfo.systemUptime
     var timer: Timer?
@@ -91,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         installMenus()
         makePet()
         makeAssistant()
+        startBrowserBridge()
         NotificationCenter.default.addObserver(self, selector: #selector(screenChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.animate() }
@@ -142,8 +146,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func makeAssistant() {
         let content = NSView(frame: NSRect(x: 0, y: 0, width: 1280, height: 782))
-        assistant = NSWindow(contentRect: content.bounds, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        assistant = NSWindow(
+            contentRect: content.bounds,
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
         assistant.title = "课间 · 桌宠助手"
+        assistant.titlebarAppearsTransparent = true
+        assistant.titleVisibility = .hidden
+        assistant.isMovableByWindowBackground = false
         assistant.minSize = NSSize(width: 440, height: 500)
         assistant.isReleasedWhenClosed = false
         assistant.delegate = self
@@ -171,17 +183,204 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
         webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self; webView.uiDelegate = self
-        webView.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(webView)
+        splitController = WorkspaceSplitViewController(
+            mainWebView: webView,
+            isolatedBrowserStore: options.smokeDirectory != nil
+        )
+        splitController.view.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(splitController.view)
         segments = NSSegmentedControl(labels: Self.pages, trackingMode: .selectOne, target: self, action: #selector(changePage))
         segments.selectedSegment = 3
         segments.isHidden = true // The App content provides the shared main/compact navigation.
         NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: content.topAnchor),
-            webView.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            webView.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            splitController.view.topAnchor.constraint(equalTo: content.topAnchor),
+            splitController.view.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            splitController.view.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            splitController.view.bottomAnchor.constraint(equalTo: content.bottomAnchor),
         ])
+        splitController.onBrowserOpenChanged = { [weak self] _ in
+            self?.pushCampusBrowserState()
+        }
+        splitController.onMainPaneWidthChanged = { [weak self] width in
+            self?.syncCompactLayout(mainWidth: width)
+        }
+        splitController.browserPaneController.onStateChange = { [weak self] in
+            self?.pushCampusBrowserState()
+        }
+        syncTitlebarChrome()
+    }
+
+    func titlebarInset(fullscreenOverride: Bool? = nil) -> (inset: CGFloat, fullscreen: Bool) {
+        let fullscreen = fullscreenOverride ?? assistant?.styleMask.contains(.fullScreen) ?? false
+        guard !fullscreen else { return (0, true) }
+        guard let assistant else { return (28, false) }
+        let measured = max(0, assistant.frame.height - assistant.contentLayoutRect.height)
+        return (measured > 0 ? measured : 28, false)
+    }
+
+    func syncTitlebarChrome(fullscreenOverride: Bool? = nil) {
+        let chrome = titlebarInset(fullscreenOverride: fullscreenOverride)
+        splitController?.updateTitlebarChrome(titlebarInset: chrome.inset, fullscreen: chrome.fullscreen)
+        let payload: [String: Any] = ["titlebarInset": Int(round(chrome.inset)), "fullscreen": chrome.fullscreen]
+        if let data = try? JSONSerialization.data(withJSONObject: payload),
+           let literal = String(data: data, encoding: .utf8) {
+            webView?.evaluateJavaScript("window.__campusPet?.windowChrome(\(literal));") { _, _ in }
+        }
+    }
+
+    func syncCompactLayout(mainWidth: CGFloat? = nil) {
+        let measured = mainWidth ?? splitController?.mainPaneWidth ?? assistant?.contentView?.bounds.width ?? 1280
+        let width = measured > 0 ? measured : (assistant?.contentView?.bounds.width ?? 1280)
+        compact = width < 640
+        webView?.evaluateJavaScript("window.__campusPet?.layout(\(compact));") { _, _ in }
+    }
+
+    func pushCampusBrowserState() {
+        let pane = splitController?.browserPaneController
+        let state: [String: Any] = [
+            "open": splitController?.isBrowserOpen ?? false,
+            "url": pane?.currentURLString ?? "",
+            "title": pane?.currentTitle ?? "",
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: state),
+              let literal = String(data: data, encoding: .utf8) else { return }
+        webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('campus-browser-state',{detail:\(literal)}));") { _, _ in }
+    }
+
+    func startBrowserBridge() {
+        guard browserBridgeServer == nil else { return }
+        let server = CampusBrowserBridgeServer { [weak self] request in
+            guard let self else { return .error("桌面应用已退出", statusCode: 503, reasonPhrase: "Service Unavailable") }
+            return await self.handleBrowserBridgeRequest(request)
+        }
+        browserBridgeServer = server
+        Task { @MainActor [weak self] in
+            do {
+                _ = try await server.start()
+                self?.scheduleBrowserBridgeRegistration()
+            } catch {
+                // Bridge failure must never crash the main workspace.
+            }
+        }
+    }
+
+    func scheduleBrowserBridgeRegistration() {
+        bridgeRegistrationTask?.cancel()
+        bridgeRegistrationTask = Task { @MainActor [weak self] in
+            guard let self,
+                  let server = self.browserBridgeServer,
+                  let bridgeURL = server.baseURL else { return }
+            for _ in 0..<12 {
+                guard !Task.isCancelled else { return }
+                if self.ready, self.trusted(self.webView?.url) {
+                    let outcome = try? await self.webView.callAsyncJavaScript("""
+                        const csrfResp = await fetch('/api/csrf', { credentials: 'same-origin' });
+                        if (!csrfResp.ok) return { ok: false, status: csrfResp.status };
+                        const csrf = (await csrfResp.json()).csrf_token;
+                        const resp = await fetch('/api/local/browser-bridge/register', {
+                          method: 'POST',
+                          credentials: 'same-origin',
+                          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+                          body: JSON.stringify({ url, token })
+                        });
+                        return { ok: resp.ok, status: resp.status };
+                        """,
+                        arguments: ["url": bridgeURL.absoluteString, "token": server.token],
+                        in: nil,
+                        contentWorld: .page
+                    ) as? [String: Any]
+                    if outcome?["ok"] as? Bool == true { return }
+                }
+                try? await Task.sleep(nanoseconds: 400_000_000)
+            }
+        }
+    }
+
+    func handleBrowserBridgeRequest(_ request: BridgeHTTPRequest) async -> BridgeHTTPResponse {
+        guard let splitController else {
+            return .error("校园浏览器尚未初始化", statusCode: 503, reasonPhrase: "Service Unavailable")
+        }
+        let pane = splitController.browserPaneController
+        switch (request.method, request.path) {
+        case ("POST", "/bridge/browser/open"):
+            guard let object = try? JSONSerialization.jsonObject(with: request.body) as? [String: Any],
+                  let rawURL = object["url"] as? String,
+                  let url = CampusBrowserPolicy.validateURL(rawURL) else {
+                return .error("url 必须为有效的 http/https 地址", statusCode: 400)
+            }
+            splitController.setBrowserOpen(true, animated: true)
+            do {
+                let result = try await pane.openURL(url)
+                return .json(result)
+            } catch {
+                return .error(error.localizedDescription, statusCode: 502, reasonPhrase: "Bad Gateway")
+            }
+
+        case ("GET", "/bridge/browser/cookies"):
+            guard let rawDomain = request.queryItems["domain"],
+                  let domain = CampusBrowserPolicy.validateDomain(rawDomain) else {
+                return .error("缺少有效的 domain 查询参数", statusCode: 400)
+            }
+            do {
+                let result = try await pane.getCookies(domain: domain)
+                return .json(result)
+            } catch {
+                return .error(error.localizedDescription, statusCode: 500, reasonPhrase: "Internal Server Error")
+            }
+
+        case ("POST", "/bridge/browser/eval_js"):
+            guard let object = try? JSONSerialization.jsonObject(with: request.body) as? [String: Any],
+                  let script = object["script"] as? String,
+                  !script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return .error("缺少有效的 script 字段", statusCode: 400)
+            }
+            let result = await pane.evalJS(script)
+            return .json(result)
+
+        case ("GET", "/bridge/browser/screenshot"):
+            let format = (request.queryItems["format"] ?? "png").lowercased()
+            guard format == "png" || format == "jpeg" else {
+                return .error("format 仅支持 png 或 jpeg", statusCode: 400)
+            }
+            guard splitController.isBrowserOpen else {
+                return .error("校园浏览器当前已收起，请先打开目标页面后再截图", statusCode: 409, reasonPhrase: "Conflict")
+            }
+            do {
+                let result = try await pane.takeScreenshot(format: format)
+                return .json(result)
+            } catch {
+                return .error(error.localizedDescription, statusCode: 500, reasonPhrase: "Internal Server Error")
+            }
+
+        default:
+            return .error("未找到桥接接口", statusCode: 404, reasonPhrase: "Not Found")
+        }
+    }
+
+    @objc func toggleCampusBrowser(_ sender: Any?) {
+        showAssistant()
+        splitController?.toggleBrowser(animated: true)
+    }
+
+    func handleCampusBrowserMessage(_ body: [String: Any]) {
+        guard let command = body["command"] as? String else { return }
+        switch command {
+        case "toggle":
+            splitController?.toggleBrowser(animated: true)
+        case "open":
+            splitController?.setBrowserOpen(true, animated: true)
+            if let payload = body["payload"] as? [String: Any],
+               let rawURL = payload["url"] as? String,
+               let url = CampusBrowserPolicy.validateURL(rawURL) {
+                splitController?.browserPaneController.browserWebView.load(URLRequest(url: url))
+            }
+        case "close":
+            splitController?.setBrowserOpen(false, animated: true)
+        case "state":
+            pushCampusBrowserState()
+        default:
+            break
+        }
     }
 
     func installMenus() {
@@ -190,6 +389,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let menu = NSMenu()
         menu.addItem(item("打开助手", #selector(openChat), "1"))
         menu.addItem(item("显示桌宠", #selector(showPet), "0"))
+        menu.addItem(item("切换校园浏览器", #selector(toggleCampusBrowser(_:)), "\\"))
         menu.addItem(item("切换窗口大小", #selector(toggleLayout(_:)), ""))
         menu.addItem(.separator())
         menu.addItem(item("关闭助手面板", #selector(closePanel), "w"))
@@ -490,6 +690,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
     @objc func toggleLayout(_ sender: Any?) {
         compact.toggle()
+        if compact, splitController?.isBrowserOpen == true {
+            splitController.setBrowserOpen(false, animated: false)
+        }
         webView.evaluateJavaScript("window.__campusPet?.layout(\(compact));")
         var frame = assistant.frame
         frame.size = assistant.frameRect(forContentRect: NSRect(origin: .zero, size: compact ? NSSize(width: 560, height: 720) : NSSize(width: 1280, height: 782))).size
@@ -502,8 +705,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
     func windowDidResize(_ notification: Notification) {
         guard let window = notification.object as? NSWindow, window === assistant else { return }
-        compact = (assistant.contentView?.bounds.width ?? 1280) < 640
-        webView?.evaluateJavaScript("window.__campusPet?.layout(\(compact));")
+        syncCompactLayout()
+        syncTitlebarChrome()
+    }
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === assistant else { return }
+        syncTitlebarChrome(fullscreenOverride: true)
+    }
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === assistant else { return }
+        syncTitlebarChrome(fullscreenOverride: true)
+    }
+    func windowDidExitFullScreen(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === assistant else { return }
+        syncTitlebarChrome(fullscreenOverride: false)
     }
     @objc func openBrowser() {
         hidePetBubbles()
@@ -545,6 +760,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func applicationWillTerminate(_ notification: Notification) {
         timer?.invalidate()
         reminderTimer?.invalidate()
+        bridgeRegistrationTask?.cancel()
+        browserBridgeServer?.stop()
         hidePetBubbles()
         // The service may be shared with the original app/browser. Do not kill it.
     }
@@ -566,7 +783,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, trusted(message.frameInfo.request.url) else { return }
-        if let body = message.body as? [String: Any] { handleImportMessage(body); return }
+        if let body = message.body as? [String: Any] {
+            if body["channel"] as? String == "campus-browser-v1" {
+                handleCampusBrowserMessage(body)
+                return
+            }
+            handleImportMessage(body)
+            return
+        }
         guard let value = message.body as? String else { return }
         if value == "choose-reminder-file" { chooseReminderFile(); return }
         if value == "after-class-due" {
@@ -581,7 +805,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard trusted(webView.url) else { return }
         navigate()
-        webView.evaluateJavaScript("window.__campusPet?.layout(\(compact));")
+        syncCompactLayout()
+        syncTitlebarChrome()
+        pushCampusBrowserState()
+        scheduleBrowserBridgeRegistration()
         if taskRingOpen { Task { await refreshTaskRing() } }
         if options.smokeDirectory != nil && !smokeStarted { smokeStarted = true; runSmoke() }
     }

@@ -7,6 +7,22 @@ enum WorkspaceWindowLayout {
                           height: min(782 + chromeInsets.top + chromeInsets.bottom, available.height))
         return NSRect(x: available.midX - size.width / 2, y: available.midY - size.height / 2, width: size.width, height: size.height)
     }
+
+    static func expandedFrameForBrowser(
+        currentFrame: NSRect,
+        visibleFrame: NSRect,
+        minimumMainWidth: CGFloat,
+        desiredBrowserWidth: CGFloat
+    ) -> NSRect {
+        let neededWidth = minimumMainWidth + desiredBrowserWidth
+        guard currentFrame.width < neededWidth else { return currentFrame }
+        let targetWidth = min(neededWidth, visibleFrame.width)
+        var next = currentFrame
+        next.size.width = targetWidth
+        next.origin.x = min(max(visibleFrame.minX, next.origin.x), visibleFrame.maxX - targetWidth)
+        next.origin.y = min(max(visibleFrame.minY, next.origin.y), visibleFrame.maxY - next.height)
+        return next
+    }
 }
 
 enum WorkspaceAppearance {
