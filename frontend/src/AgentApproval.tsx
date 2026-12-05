@@ -6,10 +6,31 @@ import {Button} from './components/ui/button';
 import {ConflictReview, type ConflictReport} from './ConflictReview';
 import {constraintInput} from './constraint-time';
 
-const labels:Record<string,string>={commit_import:'确认保存',commit_plan:'确认保存计划',set_task_status:'更新作业状态',set_task_deadline:'更新截止时间',delete_fixed_event:'删除固定事项',create_material_folder:'新建资料文件夹',move_and_tag_documents:'整理资料'};
+const labels:Record<string,string>={commit_import:'确认保存',commit_plan:'确认保存计划',set_task_status:'更新作业状态',set_task_deadline:'更新截止时间',delete_fixed_event:'删除固定事项',create_material_folder:'新建资料文件夹',move_and_tag_documents:'整理资料',write_workspace_file:'写入本地作业文件'};
 const conflictKinds=new Set(['calendar_event','timetable','timetable_recognition','timetable_text','course_change']);
 type ApprovalAction={name:string;args:Record<string,any>};
 const organizationTools=new Set(['create_material_folder','move_and_tag_documents']);
+const workspaceTools=new Set(['write_workspace_file']);
+type WorkspaceWritePreview={
+  operation:'create'|'overwrite';
+  target_path:string;
+  relative_path:string;
+  root_path:string;
+  summary?:string;
+  before_sha256:string|null;
+  after_sha256:string;
+  size_bytes:number;
+  added_lines:number;
+  removed_lines:number;
+  diff:string;
+  diff_truncated?:boolean;
+};
+function workspacePreview(approval:Resource|undefined, action:ApprovalAction):WorkspaceWritePreview|undefined {
+  if(!workspaceTools.has(action.name))return;
+  const preview=approval?.data.workspace_preview as WorkspaceWritePreview|undefined;
+  if(!preview || typeof preview.target_path!=='string' || !preview.target_path || typeof preview.root_path!=='string' || !preview.root_path || typeof preview.diff!=='string' || !['create','overwrite'].includes(preview.operation))return;
+  return preview;
+}
 type OrganizationPreview={
   new_folders:{ref:string;path:string;scope_type:'course'|'project'|'general'}[];
   moves:{document_id:string;title:string;from_path:string|null;to_path:string|null;tags_before:string[];tags_after:string[]}[];
@@ -73,6 +94,10 @@ export function approvalOperation(approval:Resource,runId:string,decision:Decisi
         if(actions.length!==1 || !organizationPreview(approval,action))throw new Error(approval.data.knowledge_preview_error || '资料整理预览不完整，无法批准');
         continue;
       }
+      if(workspaceTools.has(action.name)) {
+        if(actions.length!==1 || !workspacePreview(approval,action))throw new Error(approval.data.workspace_preview_error || '本地文件写入预览不完整，无法批准');
+        continue;
+      }
       if(externalServer(action))continue;
       if(entry.fetching || entry.error || !resource)throw new Error('准确内容尚未读取，无法批准');
       if(resource.revision!==action.args.revision)throw new Error('内容版本已变化，请拒绝后重新提出请求');
@@ -120,7 +145,7 @@ function ApprovalContent({id,runId,onResume}:ApprovalProps) {
   const approval=useQuery({queryKey:['approval',id],queryFn:()=>api<Resource>('/agent/approvals/'+id),refetchInterval:15000});
   const actions:ApprovalAction[]=Array.isArray(approval.data?.data.actions)?approval.data.data.actions:[];
   const sources=useQueries({queries:actions.map(action=>{
-    const [kind, target]=externalServer(action) || organizationTools.has(action.name) ? ['approval-action',undefined] : action.name==='delete_fixed_event'
+    const [kind, target]=externalServer(action) || organizationTools.has(action.name) || workspaceTools.has(action.name) ? ['approval-action',undefined] : action.name==='delete_fixed_event'
       ? ['fixed-events',action.args.event_id]
       : action.args.draft_id ? ['drafts',action.args.draft_id] : ['tasks',action.args.task_id];
     return {queryKey:[kind==='fixed-events'?'approval-fixed-event':kind==='drafts'?'approval-draft':'approval-task',target],queryFn:()=>api<Resource>(`/${kind}/${target}`),enabled:!!target,refetchInterval:15000};
@@ -163,7 +188,7 @@ function ApprovalContent({id,runId,onResume}:ApprovalProps) {
     {evidence.map((entry,i)=><div key={`${entry.action.name}:${entry.action.args.draft_id || entry.action.args.task_id || entry.action.args.event_id}:${i}`}>
       <h3>{labels[entry.action.name] || entry.action.name}</h3>
       {!!entry.error && <p role="alert">准确内容读取失败：{String(entry.error)}</p>}
-      {organizationTools.has(entry.action.name)?<OrganizationReview preview={organizationPreview(approval.data,entry.action)}/>:externalServer(entry.action)?<>
+      {organizationTools.has(entry.action.name)?<OrganizationReview preview={organizationPreview(approval.data,entry.action)}/>:workspaceTools.has(entry.action.name)?<WorkspaceWriteReview preview={workspacePreview(approval.data,entry.action)} error={approval.data?.data.workspace_preview_error}/>:externalServer(entry.action)?<>
         <p>批准后将以下参数发送给外部服务 {externalServer(entry.action)}。</p>
         <pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{JSON.stringify(entry.action.args,null,2)}</pre>
       </>:!entry.resource?<p role="status">正在读取准确内容…</p>:<>
@@ -211,6 +236,24 @@ function OrganizationReview({preview}:{preview:OrganizationPreview|undefined}) {
         {move.tags_after.length>move.tags_before.length && <p>新增标签 {move.tags_after.filter(tag=>!move.tags_before.includes(tag)).join('、')}</p>}
       </li>)}</ul>
     </>}
+  </div>;
+}
+
+function WorkspaceWriteReview({preview,error}:{preview:WorkspaceWritePreview|undefined;error?:string}) {
+  if(!preview)return error?<p role="alert">{error}</p>:null;
+  const diffLines=preview.diff?preview.diff.split('\n'):[];
+  return <div aria-label="本地文件写入预览">
+    <p><strong>{preview.operation==='create'?'新建文件':'覆盖更新'}</strong> · +{preview.added_lines} / -{preview.removed_lines} 行 · {preview.size_bytes} 字节</p>
+    <p>目标路径：<code style={{overflowWrap:'anywhere'}}>{preview.target_path}</code></p>
+    <p className="muted">所属授权目录：<code style={{overflowWrap:'anywhere'}}>{preview.root_path}</code></p>
+    {preview.summary && <p>变更说明：{preview.summary}</p>}
+    <pre aria-label="文件内容变更预览" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:320,overflow:'auto',padding:10,borderRadius:8,background:'var(--surface-subtle, #f8fafc)',border:'1px solid var(--border, #e2e8f0)',fontSize:12,lineHeight:1.45}}>
+      {diffLines.length>0?diffLines.map((line,idx)=>{
+        const color=line.startsWith('+')&&!line.startsWith('+++')?'#15803d':line.startsWith('-')&&!line.startsWith('---')?'#b91c1c':line.startsWith('@@')?'#2563eb':undefined;
+        return <span key={idx} style={{display:'block',color}}>{line || ' '}</span>;
+      }):'（内容无差异）'}
+    </pre>
+    {preview.diff_truncated && <p className="muted">diff 预览过长，已截断显示。</p>}
   </div>;
 }
 

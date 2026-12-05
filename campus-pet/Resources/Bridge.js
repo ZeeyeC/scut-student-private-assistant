@@ -12,7 +12,8 @@
     });
     window.__campusNative = { request: (command, payload = {}) => new Promise((resolve, reject) => {
       const requestId = crypto.randomUUID();
-      const timer = setTimeout(() => {nativeRequests.delete(requestId);reject(new Error('App未及时响应，请重试。'));}, 15000);
+      const timeoutMs = command === 'choose-workspace-directory' ? 120000 : 15000;
+      const timer = setTimeout(() => {nativeRequests.delete(requestId);reject(new Error('App未及时响应，请重试。'));}, timeoutMs);
       nativeRequests.set(requestId, {resolve, reject, timer});
       window.webkit.messageHandlers.petState.postMessage({channel:'school-import-v1',requestId,command,payload});
     })};

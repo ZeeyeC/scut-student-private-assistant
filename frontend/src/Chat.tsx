@@ -65,6 +65,10 @@ const labels: Record<string, string> = {
   set_task_deadline: "更新截止时间",
   create_material_folder: "准备新建资料文件夹",
   move_and_tag_documents: "准备资料整理预览",
+  list_workspace_files: "查看授权作业目录",
+  search_workspace_files: "搜索本地作业文件",
+  read_workspace_file: "读取本地作业文件",
+  write_workspace_file: "准备本地作业写入预览",
 };
 export function ChatPage({ embedded = false, courseEntry = false, reviewOutside=false, focusThreadId, focusSourceId, focusFolderId, focusRequest = 0 }: { embedded?: boolean; courseEntry?: boolean; reviewOutside?:boolean;focusThreadId?: string; focusSourceId?:string; focusFolderId?:string; focusRequest?: number }) {
   const q = useQueryClient(),

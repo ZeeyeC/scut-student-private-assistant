@@ -147,6 +147,13 @@ struct NativeTests {
             precondition(purple.blueComponent > purple.greenComponent, "Yellow must become purple")
             let cream = NSColor(deviceRed: 0.95, green: 0.93, blue: 0.9, alpha: 1)
             precondition(PetView.reminderColor(cream) == cream, "Keep the pale belly unchanged")
+            let dirPicker = NSOpenPanel()
+            WorkspaceDirectoryPicker.configurePanel(dirPicker)
+            precondition(dirPicker.canChooseDirectories && !dirPicker.canChooseFiles && !dirPicker.allowsMultipleSelection && dirPicker.resolvesAliases, "Workspace directory picker must select exactly one directory")
+            let okPayload = WorkspaceDirectoryPicker.responsePayload(result: .OK, url: URL(fileURLWithPath: "/tmp/scut-homework"))
+            precondition((okPayload["cancelled"] as? Bool) == false && (okPayload["path"] as? String) == "/tmp/scut-homework", "Approved directory selection must return standardized path")
+            let cancelPayload = WorkspaceDirectoryPicker.responsePayload(result: .cancel, url: nil)
+            precondition((cancelPayload["cancelled"] as? Bool) == true && cancelPayload["path"] == nil, "Cancelled directory selection must report cancelled")
             print("Native regression checks passed")
         }
     }

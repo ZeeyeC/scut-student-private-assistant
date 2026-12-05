@@ -190,3 +190,42 @@ it('keeps rejection reachable when a preview response is incomplete',async()=>{
   expect(approveTag(html)).toContain(' disabled=');
   expect(html.match(/<button[^>]*>拒绝<\/button>/)?.[0]).not.toContain(' disabled=');
 });
+
+it('shows target path and diff preview for local workspace writes and blocks approval on missing preview',async()=>{
+  const {AgentApproval, approvalOperation}=await import('./AgentApproval');
+  const action={name:'write_workspace_file',args:{path:'/Users/student/hw/lab1.md',content:'# Lab 1\nNew\n',summary:'更新实验报告'}};
+  const preview={
+    operation:'overwrite',
+    target_path:'/Users/student/hw/lab1.md',
+    relative_path:'lab1.md',
+    root_path:'/Users/student/hw',
+    summary:'更新实验报告',
+    before_sha256:'aaa',
+    after_sha256:'bbb',
+    size_bytes:12,
+    added_lines:1,
+    removed_lines:1,
+    diff:'--- a/lab1.md\n+++ b/lab1.md\n@@ -1,2 +1,2 @@\n # Lab 1\n-Old\n+New\n',
+  };
+  const request={...approval,data:{...approval.data,actions:[action],workspace_preview:preview}};
+  const q=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:Infinity}}});
+  q.setQueryData(['approval','approval-1'],request);
+  const renderCard=()=>renderToStaticMarkup(createElement(QueryClientProvider,{client:q},createElement(AgentApproval,{id:'approval-1',runId:'run-1',onResume:()=>{}})));
+  const html=renderCard();
+  expect(html).toContain('写入本地作业文件');
+  expect(html).toContain('覆盖更新');
+  expect(html).toContain('/Users/student/hw/lab1.md');
+  expect(html).toContain('/Users/student/hw');
+  expect(html).toContain('-Old');
+  expect(html).toContain('+New');
+  expect(approveTag(html)).not.toContain(' disabled=');
+  expect(approvalOperation(request,'run-1','approve',[{action}],{}).body.decision).toBe('approve');
+
+  const invalid={...request,data:{...request.data,workspace_preview:undefined,workspace_preview_error:'目标路径不在已授权的作业目录内'}};
+  q.setQueryData(['approval','approval-1'],invalid);
+  const blocked=renderCard();
+  expect(blocked).toContain('目标路径不在已授权的作业目录内');
+  expect(approveTag(blocked)).toContain(' disabled=');
+  expect(approvalOperation(invalid,'run-1','reject',[],{}).body.decision).toBe('reject');
+  q.clear();
+});

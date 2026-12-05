@@ -206,10 +206,12 @@ def create_app(config=None):
     if config.app_mode == "local":
         current_user = selected_user_dependency(current_user, get_db)
         app.include_router(local_router(config, get_db, users, auth_backend))
-        from app.local_tools import local_tools_router
         from app.external_mcp_routes import external_mcp_router
+        from app.local_tools import local_tools_router
+        from app.local_workspace_routes import local_workspace_router
 
         app.include_router(local_tools_router(config, current_user, get_db))
+        app.include_router(local_workspace_router(get_db, current_user))
         app.include_router(external_mcp_router(get_db, current_user))
         app.include_router(
             local_browser_bridge_router(app.state.browser_bridge, current_user)
@@ -300,6 +302,7 @@ def create_app(config=None):
                 "desktop-workspace-v1",
                 "campus-browser-bridge-v1",
                 "timetable-ics-v1",
+                "local-workspace-v1",
             ],
             "model_configured": bool(config.text_model and config.model_api_key),
             "vision_configured": bool(config.vision_model and config.model_api_key),

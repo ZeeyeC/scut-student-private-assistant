@@ -14,6 +14,7 @@ import {
 import { AfterClassPreferences } from "./AfterClass";
 import {ResearchSettings} from "./ResearchSettings";
 import {ExternalMcpSettings} from "./ExternalMcpSettings";
+import {LocalWorkspaceSettings} from "./LocalWorkspaceSettings";
 import {MemoryManager} from "./MemoryManager";
 import {PersonalProfile} from "./PersonalProfile";
 import {StudyTypes} from "./StudyTypes";
@@ -88,6 +89,7 @@ function SettingsContent({local,group}:{local:boolean;group:SettingsGroup}) {
   return (
     <>
       {group==='data'&&<Button variant="outline" onClick={()=>window.dispatchEvent(new CustomEvent('campus-navigate',{detail:'课程资料'}))}>打开课程资料</Button>}
+      {group==='data'&&local&&<LocalWorkspaceSettings/>}
       {group==='models'&&<ResearchSettings/>}
       {group==='preferences'&&<><PersonalProfile/><MemoryManager/></>}
       {group==='reminders'&&<><AfterClassPreferences/><ProactiveSettings/></>}

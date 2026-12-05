@@ -1,5 +1,24 @@
 import AppKit
 
+enum WorkspaceDirectoryPicker {
+    static func configurePanel(_ panel: NSOpenPanel) {
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.resolvesAliases = true
+        panel.prompt = "授权此作业目录"
+        panel.message = "请选择具体的作业文件夹（请勿选择整个用户主目录或系统目录）。"
+    }
+
+    static func responsePayload(result: NSApplication.ModalResponse, url: URL?) -> [String: Any] {
+        guard result == .OK, let path = url?.standardizedFileURL.path, !path.isEmpty else {
+            return ["cancelled": true]
+        }
+        return ["cancelled": false, "path": path]
+    }
+}
+
 extension AppDelegate {
     func presentWebReference(_ url: URL, title: String = "资料链接") {
         guard ["http", "https"].contains(url.scheme ?? ""), url.host != nil, url.user == nil, url.password == nil else { return }
@@ -15,6 +34,16 @@ extension AppDelegate {
         webView.evaluateJavaScript("window.dispatchEvent(new CustomEvent('campus-native-import-result',{detail:\(literal)}));")
     }
 
+    func chooseWorkspaceDirectory(requestId: String) {
+        let picker = NSOpenPanel()
+        WorkspaceDirectoryPicker.configurePanel(picker)
+        picker.beginSheetModal(for: assistant) { [weak self] result in
+            guard let self else { return }
+            let payload = WorkspaceDirectoryPicker.responsePayload(result: result, url: picker.url)
+            self.importReply(requestId, result: payload)
+        }
+    }
+
     func handleImportMessage(_ body: [String: Any]) {
         guard body["channel"] as? String == "school-import-v1",
               let requestId = body["requestId"] as? String, UUID(uuidString: requestId) != nil,
@@ -22,6 +51,10 @@ extension AppDelegate {
               let payload = body["payload"] as? [String: Any] else { return }
         if command == "get-pet-attribution" {
             importReply(requestId, result: PetAttribution.read(resources: Bundle.main.resourceURL))
+            return
+        }
+        if command == "choose-workspace-directory" {
+            chooseWorkspaceDirectory(requestId: requestId)
             return
         }
         if command == "show-import-review", let id = payload["importId"] as? String, UUID(uuidString: id) != nil {
