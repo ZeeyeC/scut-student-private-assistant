@@ -120,14 +120,13 @@ campus_bundle_ready() {
     app="$root/dist/desktop/课间助手.app/Contents"
     [ -x "$app/MacOS/CampusCompanion" ] &&
         [ -f "$app/Frameworks/libpython3.12.dylib" ] &&
-        [ -f "$app/Resources/frontend/dist/index.html" ] &&
-        [ -f "$app/Resources/extension/.output/chrome-mv3/manifest.json" ]
+        [ -f "$app/Resources/frontend/dist/index.html" ]
 }
 
 campus_require_project() {
     local root="$1" relative
     for relative in .env.example backend/uv.lock frontend/package-lock.json \
-        extension/package-lock.json scripts/build-desktop.py scripts/package-desktop.py \
+        scripts/build-desktop.py scripts/package-desktop.py \
         config/scut-undergraduate-2026-10-14.json; do
         if [ ! -f "$root/$relative" ]; then
             printf 'Missing %s. Download and extract the complete repository first.\n' "$relative" >&2
@@ -176,7 +175,7 @@ campus_build_project() (
     printf 'Initialization has not completed. Run the launcher again.\n' > "$root/.tools/macos-build-incomplete"
     campus_run_step '[1/3] Installing Python 3.12 and locked dependencies' \
         "$uv" sync --project backend --locked --python 3.12 --group desktop
-    campus_run_step '[2/3] Building frontend, extension, and desktop application' \
+    campus_run_step '[2/3] Building frontend and desktop application' \
         "$uv" run --project backend --no-sync python scripts/build-desktop.py
     if ! campus_bundle_ready "$root" 1; then
         printf 'The desktop build is incomplete. Run initialization again.\n' >&2

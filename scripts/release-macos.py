@@ -20,8 +20,8 @@ PROJECT = Path(__file__).resolve().parents[1]
 WORKSPACE = PROJECT.parent
 EXCLUDED_PARTS = {
     ".connector-secrets", "knowledge-index", ".git", ".superpowers", ".tools", ".venv", "node_modules", "__pycache__", ".pytest_cache",
-    ".ruff_cache", "build", "dist", ".output", ".output-e2e", ".wxt", "data",
-    "backups", "test-results", "test-results-local", "playwright-report", "desktop-extension",
+    ".ruff_cache", "build", "dist", ".output", ".output-e2e", "data",
+    "backups", "test-results", "test-results-local", "playwright-report",
 }
 PREVIEWS = ("Demo2.2后续开发预览", "Demo2.2后续开发预览-课表识别")
 
@@ -149,9 +149,6 @@ def run_checks(project, stage, version):
     env["PYTHONPATH"] = str(project / "backend")
     env["PATH"] = str(project / ".tools/macos/node/bin") + os.pathsep + env.get("PATH", "")
     commands = [
-        ("extension_tests", ["npm", "--prefix", "extension", "test"]),
-        ("extension_types", ["npm", "--prefix", "extension", "run", "typecheck"]),
-        ("extension_build", ["npm", "--prefix", "extension", "run", "build"]),
         # Build the current frontend and binary before tests consume static assets.
         ("build", [python, "campus-pet/build.py", "--output-dir", str(stage),
                    "--version", version, "--release"]),
@@ -184,14 +181,6 @@ def run_checks(project, stage, version):
         print("Release check:", name, flush=True)
         log_path = stage / (name + ".log")
         command_env = env
-        if name.startswith("extension_"):
-            # Production builds must never inherit an E2E adapter/origin or
-            # silently produce a bridge without the observed school scope.
-            command_env = {
-                **env,
-                "PUBLIC_ORIGIN": "http://127.0.0.1:5173",
-                "SCUT_ADAPTER_PATH": str(project / "config/scut-undergraduate-2026-10-14.json"),
-            }
         try:
             with log_path.open("w") as log:
                 subprocess.run(command, cwd=project, env=command_env, stdout=log,

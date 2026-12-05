@@ -128,11 +128,9 @@ def test_shared_mode_has_no_local_backdoor(tmp_path):
         assert c.get("/api/me").status_code == 401
 
 
-def test_local_model_settings_private_and_installation_info(tmp_path):
-    extension = tmp_path / "extension"
-    extension.mkdir()
-    (extension / "manifest.json").write_text('{"version":"1.0.0"}')
-    with local_client(tmp_path, extension_dir=str(extension)) as c:
+def test_local_model_settings_private_and_runtime_status(tmp_path):
+    # Legacy extension_dir config is silently ignored by Config(extra="ignore").
+    with local_client(tmp_path, extension_dir=str(tmp_path / "legacy-ext")) as c:
         assert c.get("/api/local/model-settings").status_code == 401
         h = headers(c)
         c.post("/api/local/session", json={}, headers=h)
@@ -160,14 +158,12 @@ def test_local_model_settings_private_and_installation_info(tmp_path):
             headers={**h, "Idempotency-Key": "models-keep"},
         ).json()["key_configured"]
         assert "test-secret-not-real" in Path(tmp_path / "local.env").read_text()
-        info = c.get("/api/local/extension-installation").json()
-        assert info["available"] and info["directory"] == str(extension)
-        assert (
-            c.post(
-                "/api/local/open-extension-folder", json={"path": "/"}, headers=h
-            ).status_code
-            == 422
-        )
+        runtime = c.get("/api/local/runtime-status").json()
+        assert "can_stop" in runtime
+        assert c.get("/api/local/extension-installation").status_code == 404
+        assert c.post(
+            "/api/local/open-extension-folder", json={}, headers=h
+        ).status_code in (404, 405)
 
 
 def test_model_validation_never_echoes_typed_key(tmp_path):

@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
 import pandas as pd
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from lxml import html
 from pydantic import Field
 
@@ -281,7 +281,7 @@ async def apply_import_capture(db, owner, rid, body, config):
     r.revision += 1
     return d
 
-def browser_router(config, get_db, current_user):
+def browser_router(config, get_db, current_user, browser_bridge=None):
     router = APIRouter(prefix="/api/browser-imports")
 
     @router.post("", response_model=ResourceView)
@@ -374,6 +374,48 @@ def browser_router(config, get_db, current_user):
             key,
             body.model_dump(mode="json"),
             op,
+        )
+
+    @router.post("/{rid}/open-campus-browser", response_model=ResourceView)
+    async def open_campus_browser(
+        rid: str,
+        request: Request,
+        key: str = Header(alias="Idempotency-Key"),
+        user=Depends(current_user),
+        db=Depends(get_db),
+    ):
+        from app.scut_timetable_sync import open_scut_in_campus_browser
+
+        bridge = getattr(request.app.state, "browser_bridge", browser_bridge)
+
+        async def op():
+            return await open_scut_in_campus_browser(
+                db, str(user.id), rid, config, bridge
+            )
+
+        return await store.mutate(
+            db, str(user.id), f"browser-open:{rid}", key, {"rid": rid}, op
+        )
+
+    @router.post("/{rid}/sync", response_model=ResourceView)
+    async def sync_campus_browser(
+        rid: str,
+        request: Request,
+        key: str = Header(alias="Idempotency-Key"),
+        user=Depends(current_user),
+        db=Depends(get_db),
+    ):
+        from app.scut_timetable_sync import sync_scut_from_campus_browser
+
+        bridge = getattr(request.app.state, "browser_bridge", browser_bridge)
+
+        async def op():
+            return await sync_scut_from_campus_browser(
+                db, str(user.id), rid, config, bridge
+            )
+
+        return await store.mutate(
+            db, str(user.id), f"browser-sync:{rid}", key, {"rid": rid}, op
         )
 
     return router

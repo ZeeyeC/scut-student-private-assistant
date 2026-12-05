@@ -13,7 +13,7 @@ runtime_file.write_text(json.dumps(runtime), encoding="utf-8")
 metadata = []
 for name in ("deepagents", "langchain", "langchain-core", "langchain-openai", "langgraph", "langgraph-prebuilt", "langgraph-checkpoint", "langgraph-checkpoint-sqlite", "langgraph-sdk", "fastapi-users", "langchain-mcp-adapters", "mcp", "markitdown", "trafilatura", "fastembed", "onnxruntime", "tokenizers", "magika"):
     metadata += copy_metadata(name, recursive=True)
-data = [(str(root / "frontend" / "dist"), "frontend/dist"), (str(root / "backend" / "alembic.ini"), "backend"), (str(root / "backend" / "migrations"), "backend/migrations"), (str(root / "config" / "scut-undergraduate-2026-10-14.json"), "config"), (str(root / "extension" / ".output" / "chrome-mv3"), "extension/.output/chrome-mv3")]
+data = [(str(root / "frontend" / "dist"), "frontend/dist"), (str(root / "backend" / "alembic.ini"), "backend"), (str(root / "backend" / "migrations"), "backend/migrations"), (str(root / "config" / "scut-undergraduate-2026-10-14.json"), "config")]
 data.append((str(runtime_file), "."))
 for package in ("deepagents", "langchain", "langchain_core", "langgraph", "tzdata", "trafilatura", "markitdown", "magika", "pptx", "openpyxl", "fastembed", "onnxruntime", "tokenizers"):
     data += collect_data_files(package, include_py_files=False)

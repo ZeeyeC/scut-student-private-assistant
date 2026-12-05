@@ -149,8 +149,7 @@ function Test-CampusBundle([string]$Root, [switch]$IgnoreBuildState) {
     }
     $bundle = Join-Path $Root 'dist/desktop/CampusCompanion'
     foreach ($relative in @('CampusCompanion.exe', '_internal/python312.dll',
-            '_internal/frontend/dist/index.html',
-            '_internal/extension/.output/chrome-mv3/manifest.json')) {
+            '_internal/frontend/dist/index.html')) {
         if (-not (Test-Path -LiteralPath (Join-Path $bundle $relative) -PathType Leaf)) {
             return $false
         }
@@ -179,7 +178,7 @@ function Initialize-CampusProject([string]$Root, [switch]$NoLaunch, [switch]$Reb
         return
     }
     foreach ($relative in @('.env.example', 'backend/uv.lock', 'frontend/package-lock.json',
-            'extension/package-lock.json', 'scripts/build-desktop.py', 'scripts/package-desktop.py',
+            'scripts/build-desktop.py', 'scripts/package-desktop.py',
             'config/scut-undergraduate-2026-10-14.json')) {
         if (-not (Test-Path -LiteralPath (Join-Path $Root $relative) -PathType Leaf)) {
             throw "Missing $relative. Download and extract the complete repository first."
@@ -223,7 +222,7 @@ function Initialize-CampusProject([string]$Root, [switch]$NoLaunch, [switch]$Reb
         Invoke-CampusNative $uv @('sync', '--project', 'backend', '--locked',
             '--python', '3.12', '--group', 'desktop') '[1/2] Installing Python 3.12 and locked dependencies'
         Invoke-CampusNative $uv @('run', '--project', 'backend', '--no-sync', 'python',
-            'scripts/build-desktop.py') '[2/2] Building frontend, extension, and desktop application'
+            'scripts/build-desktop.py') '[2/2] Building frontend and desktop application'
         if (-not (Test-CampusBundle $Root -IgnoreBuildState)) { throw 'The desktop build is incomplete. Run initialization again.' }
         Initialize-CampusSettings $Root
         Remove-Item -LiteralPath $buildState -Force

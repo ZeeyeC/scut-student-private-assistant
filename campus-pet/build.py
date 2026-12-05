@@ -36,8 +36,6 @@ service = build / "backend-dist/CampusCompanion"
 if not args.reuse_service:
     print("Building current assistant frontend and frozen service…", flush=True)
     subprocess.run(["npm", "--prefix", str(project / "frontend"), "run", "build"], env=environment, check=True)
-    if not (project / "extension/.output/chrome-mv3/manifest.json").is_file():
-        raise SystemExit("Build the original production timetable extension first (see its desktop documentation).")
     with (build / "service-build.log").open("w") as log:
         subprocess.run([
             str(python), str(project / "scripts/package-desktop.py"), "--noconfirm", "--clean",

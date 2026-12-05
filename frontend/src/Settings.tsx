@@ -19,7 +19,6 @@ import {PersonalProfile} from "./PersonalProfile";
 import {StudyTypes} from "./StudyTypes";
 import {DetailPanel} from "./layout/DetailPanel";
 import {SettingsAbout} from "./SettingsAbout";
-import {ImportBrowserSettings} from "./SchoolImportPanel";
 import {ProactiveSettings} from "./ProactiveSuggestions";
 import {PageHeader} from './layout/PageHeader';
 import {CalendarDays,Clock,Bell,MessageSquare,Folder,ChevronRight} from 'lucide-react';
@@ -88,7 +87,6 @@ function SettingsContent({local,group}:{local:boolean;group:SettingsGroup}) {
   if (s.error) return <p role="alert">{String(s.error)}</p>;
   return (
     <>
-      {group==='semester'&&<ImportBrowserSettings/>}
       {group==='data'&&<Button variant="outline" onClick={()=>window.dispatchEvent(new CustomEvent('campus-navigate',{detail:'课程资料'}))}>打开课程资料</Button>}
       {group==='models'&&<ResearchSettings/>}
       {group==='preferences'&&<><PersonalProfile/><MemoryManager/></>}

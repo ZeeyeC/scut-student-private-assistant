@@ -56,34 +56,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/local/extension-installation": {
+    "/api/local/runtime-status": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Installation */
-        get: operations["installation_api_local_extension_installation_get"];
+        /** Runtime Status */
+        get: operations["runtime_status_api_local_runtime_status_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/local/open-extension-folder": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Open Folder */
-        post: operations["open_folder_api_local_open_extension_folder_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -118,6 +101,108 @@ export interface paths {
         get: operations["settings_api_local_external_mcp_get"];
         /** Update */
         put: operations["update_api_local_external_mcp_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/local/browser-bridge/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register Bridge */
+        post: operations["register_bridge_api_local_browser_bridge_register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/local/browser-bridge/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bridge Status */
+        get: operations["bridge_status_api_local_browser_bridge_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/browser/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open Browser */
+        post: operations["open_browser_bridge_browser_open_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/browser/cookies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Browser Cookies */
+        get: operations["get_browser_cookies_bridge_browser_cookies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/browser/eval_js": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Eval Browser Js */
+        post: operations["eval_browser_js_bridge_browser_eval_js_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/browser/screenshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Browser Screenshot */
+        get: operations["browser_screenshot_bridge_browser_screenshot_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -573,7 +658,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/browser-imports/{rid}/desktop-grant": {
+    "/api/browser-imports/{rid}/open-campus-browser": {
         parameters: {
             query?: never;
             header?: never;
@@ -582,32 +667,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Issue */
-        post: operations["issue_api_browser_imports__rid__desktop_grant_post"];
+        /** Open Campus Browser */
+        post: operations["open_campus_browser_api_browser_imports__rid__open_campus_browser_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/desktop-import-bridge/{rid}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Status */
-        get: operations["status_api_desktop_import_bridge__rid__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/desktop-import-bridge/{rid}/bridge-state": {
+    "/api/browser-imports/{rid}/sync": {
         parameters: {
             query?: never;
             header?: never;
@@ -616,42 +684,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Bridge State */
-        post: operations["bridge_state_api_desktop_import_bridge__rid__bridge_state_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/desktop-import-bridge/{rid}/events": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Event */
-        post: operations["event_api_desktop_import_bridge__rid__events_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/desktop-import-bridge/{rid}/capture": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Capture */
-        post: operations["capture_api_desktop_import_bridge__rid__capture_post"];
+        /** Sync Campus Browser */
+        post: operations["sync_campus_browser_api_browser_imports__rid__sync_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -840,6 +874,23 @@ export interface paths {
         get: operations["get_asset_api_timetable_assets__rid__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/timetable-ics/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Ics */
+        post: operations["import_ics_api_timetable_ics_import_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2770,6 +2821,11 @@ export interface components {
              */
             client_secret?: string | null;
         };
+        /** Body_import_ics_api_timetable_ics_import_post */
+        Body_import_ics_api_timetable_ics_import_post: {
+            /** File */
+            file: string;
+        };
         /** Body_upload_api_assets_post */
         Body_upload_api_assets_post: {
             /** File */
@@ -2787,13 +2843,22 @@ export interface components {
             /** File */
             file: string;
         };
-        /** BridgeState */
-        BridgeState: {
-            /**
-             * State
-             * @enum {string}
-             */
-            state: "connecting" | "extension_missing" | "extension_outdated" | "ready";
+        /** BridgeRegisterRequest */
+        BridgeRegisterRequest: {
+            /** Url */
+            url: string;
+            /** Token */
+            token: string;
+        };
+        /** BrowserEvalJSRequest */
+        BrowserEvalJSRequest: {
+            /** Script */
+            script: string;
+        };
+        /** BrowserOpenRequest */
+        BrowserOpenRequest: {
+            /** Url */
+            url: string;
         };
         /** CalendarDeadlineBasis */
         CalendarDeadlineBasis: {
@@ -3883,11 +3948,6 @@ export interface components {
             capacity?: components["schemas"]["GoalCapacity"];
             /** Goals */
             goals: components["schemas"]["GoalView"][];
-        };
-        /** GrantRequest */
-        GrantRequest: {
-            /** Client Token */
-            client_token: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -5536,7 +5596,7 @@ export interface operations {
             };
         };
     };
-    installation_api_local_extension_installation_get: {
+    runtime_status_api_local_runtime_status_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -5552,39 +5612,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-        };
-    };
-    open_folder_api_local_open_extension_folder_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EmptyAction"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -5664,6 +5691,187 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExternalMcpSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_bridge_api_local_browser_bridge_register_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BridgeRegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_status_api_local_browser_bridge_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    open_browser_bridge_browser_open_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserOpenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_browser_cookies_bridge_browser_cookies_get: {
+        parameters: {
+            query: {
+                domain: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    eval_browser_js_bridge_browser_eval_js_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserEvalJSRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    browser_screenshot_bridge_browser_screenshot_get: {
+        parameters: {
+            query?: {
+                format?: "png" | "jpeg";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -6665,48 +6873,11 @@ export interface operations {
             };
         };
     };
-    issue_api_browser_imports__rid__desktop_grant_post: {
+    open_campus_browser_api_browser_imports__rid__open_campus_browser_post: {
         parameters: {
             query?: never;
             header: {
                 "Idempotency-Key": string;
-            };
-            path: {
-                rid: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GrantRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    status_api_desktop_import_bridge__rid__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
             };
             path: {
                 rid: string;
@@ -6721,43 +6892,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    bridge_state_api_desktop_import_bridge__rid__bridge_state_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                rid: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BridgeState"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
                     "application/json": components["schemas"]["ResourceView"];
                 };
             };
@@ -6772,61 +6906,18 @@ export interface operations {
             };
         };
     };
-    event_api_desktop_import_bridge__rid__events_post: {
+    sync_campus_browser_api_browser_imports__rid__sync_post: {
         parameters: {
             query?: never;
             header: {
                 "Idempotency-Key": string;
-                authorization?: string | null;
             };
             path: {
                 rid: string;
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ImportEvent"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResourceView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    capture_api_desktop_import_bridge__rid__capture_post: {
-        parameters: {
-            query?: never;
-            header: {
-                "Idempotency-Key": string;
-                authorization?: string | null;
-            };
-            path: {
-                rid: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Capture"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -7202,6 +7293,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_ics_api_timetable_ics_import_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_ics_api_timetable_ics_import_post"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

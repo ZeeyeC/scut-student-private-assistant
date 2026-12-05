@@ -575,7 +575,7 @@ def student_agent(app, owner, external_tools=(), external_credentials=()):
 
     @tool
     async def start_timetable_import(school_id: Literal["scut"] = "scut") -> dict:
-        """Request the GUI extension to open the verified SCUT timetable entry on this device. Opening is only confirmed by extension receipts."""
+        """Create a SCUT timetable import session for the built-in right-pane campus browser (WKWebView). The student signs in and confirms the parsed draft before saving."""
         if school_id != "scut":
             raise ValueError("只支持华工")
         async with transaction(app) as db:

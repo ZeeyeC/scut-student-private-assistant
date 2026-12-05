@@ -29,7 +29,6 @@ with tempfile.TemporaryDirectory(prefix="campus-pet-native-tests-") as temporary
             "Network",
             *map(str, sources),
             str(root / "tests/NativeTests.swift"),
-            str(root / "tests/BrowserLaunchPolicyTests.swift"),
             str(root / "tests/WorkspaceWindowTests.swift"),
             str(root / "tests/CampusBrowserTests.swift"),
             str(root / "tests/PetTodoPanelTests.swift"),

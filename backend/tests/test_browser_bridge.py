@@ -212,10 +212,11 @@ def test_browser_bridge_full_contract_and_validation(tmp_path):
         assert stale.status_code == 503
         assert c.get("/api/local/browser-bridge/status").json() == {"connected": False}
 
-        # Healthz advertises the new capability without dropping existing ones
+        # Healthz advertises the new capabilities without legacy WXT bridge
         health = c.get("/api/healthz").json()
         assert "campus-browser-bridge-v1" in health["capabilities"]
-        assert "desktop-import-bridge-v1" in health["capabilities"]
+        assert "timetable-ics-v1" in health["capabilities"]
+        assert "desktop-import-bridge-v1" not in health["capabilities"]
 
         assert len(received) == 4
 

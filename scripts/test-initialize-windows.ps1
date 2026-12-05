@@ -34,7 +34,7 @@ function Test-Case([string]$Name, [scriptblock]$Body) {
 
 function New-Fixture([string]$Root) {
     foreach ($path in @('backend/uv.lock', 'frontend/package-lock.json',
-            'extension/package-lock.json', 'scripts/build-desktop.py', 'scripts/package-desktop.py',
+            'scripts/build-desktop.py', 'scripts/package-desktop.py',
             'config/scut-undergraduate-2026-10-14.json', '.env.example')) {
         $file = Join-Path $Root $path
         New-Item -ItemType Directory -Path (Split-Path $file) -Force | Out-Null
@@ -45,8 +45,7 @@ function New-Fixture([string]$Root) {
 function New-Bundle([string]$Root) {
     $bundle = Join-Path $Root 'dist/desktop/CampusCompanion'
     foreach ($path in @('CampusCompanion.exe', '_internal/python312.dll',
-            '_internal/frontend/dist/index.html',
-            '_internal/extension/.output/chrome-mv3/manifest.json')) {
+            '_internal/frontend/dist/index.html')) {
         $file = Join-Path $bundle $path
         New-Item -ItemType Directory -Path (Split-Path $file) -Force | Out-Null
         [IO.File]::WriteAllText($file, 'fixture')

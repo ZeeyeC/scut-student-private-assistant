@@ -1,10 +1,7 @@
 """Small fixed local desktop actions; no arbitrary file or shell access."""
 
 import asyncio
-import json
 import os
-import subprocess
-import sys
 import tempfile
 from pathlib import Path
 from typing import Literal
@@ -16,7 +13,6 @@ from pydantic import Field, model_validator
 
 from app import store
 from app.contracts import StrictModel
-from app.paths import resource_root
 
 
 class EmptyAction(StrictModel):
@@ -96,14 +92,6 @@ def persist_model_settings(path, values):
         temporary.unlink(missing_ok=True)
 
 
-def extension_path(config):
-    return (
-        Path(config.extension_dir)
-        if config.extension_dir
-        else resource_root() / "extension" / ".output" / "chrome-mv3"
-    )
-
-
 def local_tools_router(config, current_user, get_db):
     router = APIRouter(prefix="/api/local", dependencies=[Depends(current_user)])
 
@@ -136,35 +124,11 @@ def local_tools_router(config, current_user, get_db):
             db, str(user.id), "local-model-settings", key, body.model_dump(), update
         )
 
-    @router.get("/extension-installation")
-    def installation(request: Request):
-        directory = extension_path(config).resolve()
-        manifest = directory / "manifest.json"
+    @router.get("/runtime-status")
+    def runtime_status(request: Request):
         return {
-            "available": manifest.is_file(),
-            "directory": str(directory),
-            "version": json.loads(manifest.read_text(encoding="utf-8")).get("version")
-            if manifest.is_file()
-            else None,
             "can_stop": hasattr(request.app.state, "request_shutdown"),
-            "chrome_address": "chrome://extensions",
-            "edge_address": "edge://extensions",
         }
-
-    @router.post("/open-extension-folder")
-    def open_folder(body: EmptyAction):
-        directory = extension_path(config).resolve()
-        if not (directory / "manifest.json").is_file():
-            raise HTTPException(409, "扩展包尚未准备好，请重新构建桌面包")
-        if sys.platform == "win32":
-            os.startfile(str(directory))
-        else:
-            subprocess.Popen(
-                ["open" if sys.platform == "darwin" else "xdg-open", str(directory)],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        return {"requested": True}
 
     @router.post("/shutdown")
     async def shutdown(request: Request, body: EmptyAction):

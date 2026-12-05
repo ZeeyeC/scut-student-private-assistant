@@ -112,9 +112,9 @@ export function LocalSettings() {
     queryKey: ["model-settings"],
     queryFn: () => api<Models>("/local/model-settings"),
   });
-  const installation = useQuery({
-    queryKey: ["extension-installation"],
-    queryFn: () => api<{ can_stop: boolean }>("/local/extension-installation"),
+  const runtimeStatus = useQuery({
+    queryKey: ["local-runtime-status"],
+    queryFn: () => api<{ can_stop: boolean }>("/local/runtime-status"),
   });
   const { register, handleSubmit, resetField, formState } = useForm<Models>({
     values: model.data
@@ -192,7 +192,7 @@ export function LocalSettings() {
       )}
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
-      {installation.data?.can_stop && (
+      {runtimeStatus.data?.can_stop && (
         <div className="step">
           <p>关闭窗口后后台仍在本机运行。停止后，可双击桌面入口重新打开。</p>
           <Button

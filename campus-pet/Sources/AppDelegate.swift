@@ -29,8 +29,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var demoStage: NSWindow?
     var bubbleLocalMonitor: Any?
     var bubbleGlobalMonitor: Any?
-    lazy var browserLaunchPolicy = BrowserLaunchPolicy()
-    var launchingImports = Set<String>()
     var assistant: NSWindow!
     var webView: WKWebView!
     var splitController: WorkspaceSplitViewController!

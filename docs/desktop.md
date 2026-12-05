@@ -103,14 +103,10 @@ MODEL_API_KEY=填写本人的OpenRouter密钥
 
 ## 首次课表导入
 
-1. 在独立App进入“日程 → 导入课表”，默认选择学校导入。点击继续后，只在选定的Chrome或Edge中打开导入页；不会调用Safari。
-2. 缺少扩展时，App展开安装指引。点击打开扩展管理页，启用开发者模式，再选择“加载已解压的扩展程序”。
-3. 在App打开扩展文件夹或复制路径，加载整个扩展文件夹。macOS 位于 `~/Documents/课间/浏览器扩展`，其他平台位于个人资料根下 `desktop-extension`，不要移动、删除或选择App内部资源；分发应用时无需另发扩展ZIP。
-4. 安装后刷新浏览器导入页，页面会自动重新检测并继续。升级App更新扩展文件后，如提示版本不兼容，需在浏览器管理页重新加载扩展，再刷新有效导入页。会话过期则回App重新开始。
-5. 本人在浏览器登录学校、完成验证码，选择学年学期并查询。扩展等待表格稳定，只提取课程字段；回传后App恢复校对。
-6. 在App核对课程、周次、节次、地点及变更，经过明确确认保存后入库。关闭面板不取消，明确“取消导入”才取消；图片/PDF与文字导入在默认学校选项下方展开。
-
-首次安装需要本人操作浏览器；App不会静默修改个人浏览器配置。日常课程与任务在App内完成。真实扩展已用临时Chrome for Testing资料夹和合成学校DOM验证；普通Chrome/Edge人工安装、本人学校登录往返仍待真实用户验收，自动化结果不代替它们。
+1. 在独立 App 进入「日程 → 导入课表」，默认显示「从学校导入」。点击「打开校园浏览器」会在右栏展开内嵌 `WKWebView` 并打开华工教务入口，无需安装任何 Chrome/Edge 扩展。
+2. 由本人在右侧校园浏览器完成华工统一身份认证与验证码，进入「信息查询 → 学生课表查询 / 个人课表」，选择学年学期并点击「查询」。
+3. 点击「提取当前页课表」，系统通过本地 Bridge 读取当前页课表结构并生成待校对草稿；校对课程、周次、节次、地点与冲突预览，确认后写入课表。
+4. 如需零插件通用兜底，可展开下方「.ics 日历文件」、「课表截图 / PDF」或「文字导入 / 手工添加」，同样先预览校对再确认保存。
 
 ## 本地备份
 
@@ -127,7 +123,7 @@ uv sync --project backend --locked --python 3.12 --group desktop
 uv run --project backend --no-sync python scripts/build-desktop.py
 ```
 
-PowerShell同样执行这两条命令。脚本构建正式前端、固定学校适配的WXT生产扩展，再用锁定的PyInstaller6.22.3打包；不复制个人.env、数据库或测试fixture。脚本同时生成对应ZIP；macOS使用ditto保留.app符号链接与权限。`--skip-web`仅供明确已构建正式资源的开发验证。未触发CI、发布或推送。
+PowerShell同样执行这两条命令。脚本构建正式前端，再用锁定的PyInstaller6.22.3打包；不复制个人.env、数据库或测试fixture。脚本同时生成对应ZIP；macOS使用ditto保留.app符号链接与权限。`--skip-web`仅供明确已构建正式资源的开发验证。未触发CI、发布或推送。
 
 打包通过 `scripts/package-desktop.py` 兼容项目路径中的方括号，确保 PyInstaller 正确加载依赖收集规则；每次重新构建会清理生成的 `build/desktop` 分析缓存。
 
@@ -151,6 +147,4 @@ macOS独立运行自检：
 backend/.venv/bin/python scripts/verify-desktop.py 'dist/desktop/课间助手.app/Contents/MacOS/CampusCompanion'
 ```
 
-自检要求5173空闲，使用临时资料和无Python/Node的PATH，验证默认无 MCP 子进程、静态GUI、扩展权限、无嵌入密钥、会话/设置持久化、重复启动、跨源拒绝、重启与正常停止；不访问学校或调用模型。Windows自检用 `backend\.venv\Scripts\python.exe` 和原生 `.exe` 路径；本机尚未执行Windows命令。
-
-macOS 升级到 2.5.6 后，旧扩展目录保留。若浏览器此前加载旧路径，请移除旧扩展，再从新目录加载一次；后续升级使用同一目录。不要将新目录随意移动或删除，否则浏览器无法继续加载。App 安装包已内置扩展，无需单独下载。
+自检要求5173空闲，使用临时资料和无Python/Node的PATH，验证默认无 MCP 子进程、静态GUI、无嵌入密钥、会话/设置持久化、重复启动、跨源拒绝、重启与正常停止；不访问学校或调用模型。Windows自检用 `backend\.venv\Scripts\python.exe` 和原生 `.exe` 路径；本机尚未执行Windows命令。

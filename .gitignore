@@ -4,7 +4,6 @@ node_modules/
 dist/
 .output/
 .output-e2e/
-.wxt/
 __pycache__/
 .pytest_cache/
 .env
@@ -17,10 +16,7 @@ build/
 .desktop-start.lock
 desktop.log
 desktop-error.txt
-.extension-*/
 model.env
-
-desktop-extension/
 
 backups/
 

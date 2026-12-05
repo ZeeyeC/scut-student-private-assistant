@@ -1,6 +1,6 @@
 # 课间 · 华工学生助手
 
-课间是一款面向华工学生的个人学习助手，整合课表导入、作业截图整理、待办、学习排程、桌宠和可确认的长期偏好记忆。日常在独立App内使用，学校课表导入按需唤起Chrome/Edge。
+课间是一款面向华工学生的个人学习助手，整合零插件课表导入（右侧内置校园浏览器 / `.ics` / 课表截图）、作业截图整理、待办、学习排程、桌宠和可确认的长期偏好记忆。日常与校内同步均在独立 App 内完成，无需安装任何 Chrome/Edge 浏览器扩展。
 
 宣传片制作工程见 [videos/campus-promo-v1](videos/campus-promo-v1/README.md)：采用完全虚构的业务资料、真实 App 录屏与 Remotion 动画。62秒V2有声版已由用户通过并授权导出，成片为1080p/30fps的H.264/AAC MP4，检查通过；便于访达访问的副本位于`/Users/czy/ProjectManagement/agentbuild/exports/课间宣传片-V2/`。
 
@@ -15,7 +15,7 @@
 | 本机后端 | Python 3.12、FastAPI、Uvicorn、Pydantic | 业务API、数据校验、同源界面服务和SSE事件流 |
 | 数据与迁移 | SQLite、SQLAlchemy异步ORM、aiosqlite、Alembic | 课程、任务、档案、记忆的持久化及事务/版本/幂等控制 |
 | Agent | Deep Agents、LangChain、LangGraph、原生时间工具 | 工具调用、审批与恢复、对话上下文、实际日期查询 |
-| 浏览器扩展 | WXT、TypeScript、Manifest V3、DOMPurify | Chrome/Edge学校课表捕获、清理与导入桥接 |
+| 右侧校园浏览器 | Swift `NSSplitViewController`、`WKWebView`、本地 Bridge | 持久化华工 SSO 会话，零扩展完成课表 DOM 抽取与页面截屏 |
 | 图片与文档 | Pillow、pypdfium2、pypdf、pandas、lxml、视觉模型网关 | 图像/PDF处理、表格解析和可配置模型的结构化提取 |
 | 验证与打包 | pytest、Vitest、Playwright、原生Swift检查、PyInstaller | 自动化回归、原生验收、独立App与源码归档 |
 
@@ -111,7 +111,7 @@ App与安装包由本地发布流程生成；本地最新版入口见工作区RE
 - 解压当前版本的 Mac 应用 ZIP，将 `课间桌宠.app` 拖到「应用程序」并双击打开。桌宠会自动启动内置后台。
 - 当前桌面端维护和发布目标为 macOS。旧版 Windows 初始化脚本保留在 `scripts/`，对应的 GitHub Actions 检查仅供手动运行。详见 [开发与初始化说明](docs/desktop.md)。
 - 打开后直接进入“今日”。有旧资料时首次明确选择，之后免登录。模型可在“设置 → 模型连接”填写；已有OpenRouter配置不覆盖。
-- 日程中点击“导入课表”，默认显示学校导入；扩展安装指引在底部展开。首次仍需用户在Chrome/Edge安装扩展一次。
+- 日程中点击“导入课表”，默认通过右侧内置校园浏览器直连华工教务，也支持 `.ics` 日历文件、课表截图 / PDF 与文字导入，无需安装任何浏览器扩展。
 - 桌宠右键“关闭与退出”提供仅退出桌宠或停止后台并退出；关闭App窗口后服务仍运行。重复启动仅复用同资料、同构建后台；旧版或另一份资料可在确认后安全切换。
 
 详细步骤、资料位置、Windows PowerShell/macOS构建命令、扩展安装和备份见 [桌面使用说明](docs/desktop.md)。当前已实际构建并验证macOS arm64包，无需终端Python/Node运行环境；Windows/Intel Mac尚未原生验收，没有开发者签名、公证或公开发布。
@@ -128,17 +128,16 @@ App与安装包由本地发布流程生成；本地最新版入口见工作区RE
 uv sync --project backend --locked --python 3.12
 npm --prefix frontend ci
 npm --prefix frontend run build
-npm --prefix extension ci
 ```
 
-日常运行无需Vite；生产扩展构建和桌面包构建见桌面文档。需要热更新时macOS用 `sh scripts/dev.sh`，Windows PowerShell用 `./scripts/dev.ps1`。普通启动禁止使用包含fake model的测试服务器。
+日常运行无需Vite；桌面包构建见桌面文档。需要热更新时macOS用 `sh scripts/dev.sh`，Windows PowerShell用 `./scripts/dev.ps1`。普通启动禁止使用包含fake model的测试服务器。
 
-本地自动化覆盖真实API、SQLite、Deep Agents检查点和MV3扩展。本人学校DOM已有登录实测，OpenRouter Luna真实协议已验证；真实学校Chrome/Edge完整流程、真实中文作业截图准确率与Windows仍需外部验收，见 [进度](docs/progress.md)。
+本地自动化覆盖真实API、SQLite、Deep Agents检查点、`.ics` 解析与模拟华工教务 DOM 提取。本人学校DOM已有登录实测，OpenRouter Luna真实协议已验证；真实学校完整流程、真实中文作业截图准确率与Windows仍需外部验收，见 [进度](docs/progress.md)。
 
 ## 使用顺序
 
 1. 在“设置”校对学期第 1 周周一、周数、节次开始/结束时间。真实课表包含第 22 周，不能沿用较短学期范围。
-2. 按 [扩展安装与华工导入](docs/scut-import.md) 构建、加载 WXT 扩展。在“课表”点击导入；本人登录主入口、进入个人课表、选择学期并点击查询，然后回助手校对、确认保存。
+2. 按 [华工课表零插件导入说明](docs/scut-import.md)，在“日程 → 导入课表”打开右侧内置校园浏览器登录华工教务并提取课表，或直接上传 `.ics` / 课表截图校对并确认保存。
 3. 在“待办与日程”上传 PNG/JPEG/WebP（每张 ≤10 MiB、≤2000 万像素），同意识别；原图与多条作业草稿并排校对。缺失截止时间保持待确认。
 4. 拆解步骤，校对预计分钟、依赖和完成标准后保存。在“今日”生成未来 7 天草稿，再确认计划；未安排事项显示原因。
 5. 在“助手”聊天；数据库写入需要真实批准。刷新和重启后可恢复待确认会话；异常中断不会自动重做付费识别或写入。
@@ -153,14 +152,12 @@ uv run --project backend --no-sync pytest backend/tests -q
 npm --prefix frontend ci
 npm --prefix frontend run build
 npm --prefix frontend test
-npm --prefix extension ci
-npm --prefix extension test
 ```
 
-浏览器测试的构建参数和真实模型探针见验收文档。锁定传递依赖在 `backend/uv.lock`、`frontend/package-lock.json`、`extension/package-lock.json`，不运行自动升级。
+浏览器测试的构建参数和真实模型探针见验收文档。锁定传递依赖在 `backend/uv.lock`、`frontend/package-lock.json`，不运行自动升级。
 
 ## 开源复用
 
-SQLAlchemy/Alembic 提供持久化与迁移；Deep Agents/LangChain/LangGraph 提供工具循环、确认中断和 SQLite 检查点；FullCalendar 标准版提供日历；assistant-ui 提供聊天组件，自定义薄 runtime 接 FastAPI SSE；TanStack Query、React Hook Form、shadcn/ui 风格的按钮与Radix Dialog组件提供界面基础；WXT/WebExtension/@webext-core/messaging 提供扩展与消息；DOMPurify、pandas/lxml 提供受限课表解析。
+SQLAlchemy/Alembic 提供持久化与迁移；Deep Agents/LangChain/LangGraph 提供工具循环、确认中断和 SQLite 检查点；FullCalendar 标准版提供日历；assistant-ui 提供聊天组件，自定义薄 runtime 接 FastAPI SSE；TanStack Query、React Hook Form、shadcn/ui 风格的按钮与Radix Dialog组件提供界面基础；pandas/lxml 提供受限课表解析。
 
 自写部分集中在华工实测 DOM 适配、学生任务服务、版本/幂等连接与确定性排程。SQLite 首版只支持一个后端进程，不启用多 worker。

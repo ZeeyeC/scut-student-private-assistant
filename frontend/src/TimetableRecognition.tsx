@@ -18,8 +18,14 @@ type Payload = {semester_label: string; semester_confirmed: boolean; campus_pres
 
 export function TimetableRecognitionInput() {
   const q = useQueryClient();
-  const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [consent, setConsent] = useState(false);
   const uploadKey = useRef(crypto.randomUUID()), jobKey = useRef(crypto.randomUUID());
+  const mode = useQuery({queryKey: ["app-mode"], queryFn: () => api<{mode: string}>("/app-mode")});
+  const bridgeStatus = useQuery({
+    queryKey: ["browser-bridge-status"],
+    queryFn: () => api<{connected: boolean}>("/local/browser-bridge/status"),
+    enabled: mode.data?.mode === "local",
+  });
   const jobs = useQuery({queryKey: ["timetable-jobs"], queryFn: () => api<Resource[]>("/timetable-jobs"),
     refetchInterval: d => d.state.data?.some(j => ["queued", "running"].includes(j.data.status)) ? 1500 : false});
   const states = jobs.data?.map(j => `${j.id}:${j.data.status}`).join(",");
@@ -43,8 +49,27 @@ export function TimetableRecognitionInput() {
     }}>
       <label>课表图片或 PDF<input type="file" name="timetable-file" required accept="image/png,image/jpeg,image/webp,application/pdf"
         disabled={busy || running} onChange={() => {uploadKey.current = crypto.randomUUID(); jobKey.current = crypto.randomUUID(); setError("");}} /></label>
-      <label className="check"><input type="checkbox" required disabled={busy || running} />我同意将这份课表的所有页面图片及文字发送给设置中的模型供应商</label>
+      <label className="check"><input type="checkbox" required checked={consent} onChange={e => setConsent(e.target.checked)} disabled={busy || running} />我同意将这份课表的所有页面图片及文字发送给设置中的模型供应商</label>
       <Button disabled={busy || running}>{busy ? "正在上传并创建识别任务…" : running ? "正在识别课表…" : "识别课表，生成校对草稿"}</Button>
+      {bridgeStatus.data?.connected && <Button type="button" variant="outline" disabled={busy || running || !consent} onClick={async () => {
+        setBusy(true); setError("");
+        try {
+          const resp = await fetch("/bridge/browser/screenshot?format=png", {credentials: "same-origin"});
+          if (!resp.ok) {
+            const detail = await resp.json().catch(() => ({detail: "校园浏览器截图失败"}));
+            throw new Error(typeof detail.detail === "string" ? detail.detail : "校园浏览器截图失败");
+          }
+          const shot = await resp.json() as {ok: boolean; mime_type: string; image_base64: string};
+          const binary = atob(shot.image_base64);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          const body = new FormData();
+          body.set("file", new File([bytes], "campus-browser-timetable.png", {type: shot.mime_type || "image/png"}));
+          const asset = await api<Resource>("/timetable-assets", {method: "POST", body});
+          await api("/timetable-jobs", {method: "POST", body: JSON.stringify({asset_id: asset.id, consent: true})});
+          await q.invalidateQueries({queryKey: ["timetable-jobs"]});
+        } catch (err) { setError(String(err)); } finally { setBusy(false); }
+      }}>截取右侧校园浏览器当前页识别</Button>}
     </form>
     {jobs.data?.slice(-3).reverse().map(j => <div key={j.id} role="status" className="recognition-job">
       {j.data.status === "done" ? "已识别，请校对下方课表草稿" : j.data.status === "failed" ? j.data.error : `正在识别：${j.data.completed_pages} / ${j.data.total_pages} 页`}

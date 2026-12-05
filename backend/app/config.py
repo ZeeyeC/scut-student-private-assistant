@@ -13,7 +13,6 @@ class Config(BaseSettings):
     secure_cookie: bool = False
     registration_enabled: bool = True
     app_mode: Literal["local", "shared"] = "local"
-    extension_dir: str = ""
     settings_file: str = ".env"
     model_provider: str = "openai"
     text_model: str = ""

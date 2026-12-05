@@ -26,7 +26,6 @@ from app.contracts import SettingsUpdate
 from app.course_changes import course_change_router
 from app.data_routes import data_router
 from app.db_sessions import sqlite_transaction
-from app.desktop_import_bridge import desktop_import_router
 from app.execution_routes import execution_router
 from app.goal_routes import goal_router
 from app.model_gateway import ModelGateway
@@ -40,6 +39,7 @@ from app.routes import business_router
 from app.schedule_reminders import reminder_router
 from app.tasks import task_router
 from app.timer_routes import timer_router
+from app.timetable_ics import timetable_ics_router
 from app.timetable_recognition import timetable_recognition_router
 
 
@@ -298,8 +298,8 @@ def create_app(config=None):
                 "b-interaction-v1",
                 "project-completion-v1",
                 "desktop-workspace-v1",
-                "desktop-import-bridge-v1",
                 "campus-browser-bridge-v1",
+                "timetable-ics-v1",
             ],
             "model_configured": bool(config.text_model and config.model_api_key),
             "vision_configured": bool(config.vision_model and config.model_api_key),
@@ -350,10 +350,12 @@ def create_app(config=None):
         )
 
     app.include_router(business_router(get_db, current_user))
-    app.include_router(browser_router(config, get_db, current_user))
-    app.include_router(desktop_import_router(config, get_db, current_user))
+    app.include_router(
+        browser_router(config, get_db, current_user, app.state.browser_bridge)
+    )
     app.include_router(assignment_router(config, get_db, current_user))
     app.include_router(timetable_recognition_router(config, get_db, current_user))
+    app.include_router(timetable_ics_router(get_db, current_user))
     app.include_router(task_router(get_db, current_user))
     app.include_router(execution_router(get_db, current_user))
     app.include_router(timer_router(get_db, current_user, str(uuid4())))

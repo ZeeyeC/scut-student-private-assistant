@@ -25,12 +25,9 @@ test("local entry skips login and import wizard explains first installation on n
   await page.getByRole("button", { name: "导入课表", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "导入课表" });
   await expect(dialog).toBeVisible();
-  await dialog.getByText("首次使用：安装课表扩展", { exact: true }).click();
-  await expect(dialog.getByLabel("课表导入浏览器").locator("option")).toHaveText(["Chrome", "Edge"]);
-  await expect(dialog.getByRole("button", { name: "打开扩展管理页" })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "复制扩展路径" })).toBeVisible();
-  await expect(dialog.getByText(/安装后刷新该页/)).toBeVisible();
-  await expect(dialog.getByText(/开启.*开发者模式/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "打开校园浏览器" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: ".ics 日历文件" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "课表截图 / PDF" })).toBeVisible();
   expect(
     (await (await page.request.get("/api/browser-imports")).json()).length,
   ).toBe(0);

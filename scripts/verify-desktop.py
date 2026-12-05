@@ -230,15 +230,7 @@ with tempfile.TemporaryDirectory(prefix="campus-bundle-verification-") as tempor
             assert result["deleted"]
             deletions.append((path, revision, headers, result))
         assert request("/api/tasks") == [] and request("/api/drafts") == []
-        assert request("/api/local/extension-installation")["available"]
-        manifest = json.loads(
-            (Path(request("/api/local/extension-installation")["directory"]) / "manifest.json").read_text(encoding="utf-8")
-        )
-        assert manifest["permissions"] == ["storage", "alarms"]
-        assert set(manifest["host_permissions"]) == {
-            origin + "/*",
-            "http://xsjw2018.jw.scut.edu.cn/*",
-        }
+        assert request("/api/local/runtime-status")["can_stop"] is True
         assert_no_service_children(service_pid)
         original_pid = (root / "data/campus.db.server.lock").read_text()
         assert (
@@ -282,7 +274,7 @@ with tempfile.TemporaryDirectory(prefix="campus-bundle-verification-") as tempor
         wait_stopped()
         running = False
         print(
-            "PASS: real native bundle, no default MCP child processes, static GUI, bundled extension, no model key, local session, persistence, deadline update service/tool list, task/draft deletion and replay after restart, duplicate launch, cross-origin rejection, restart and graceful stop. No Python/Node on runtime PATH."
+            "PASS: real native bundle, no default MCP child processes, static GUI, zero-extension timetable pipeline, no model key, local session, persistence, deadline update service/tool list, task/draft deletion and replay after restart, duplicate launch, cross-origin rejection, restart and graceful stop. No Python/Node on runtime PATH."
         )
     finally:
         if running and not stopped():

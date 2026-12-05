@@ -6,7 +6,6 @@ import { Button } from "./components/ui/button";
 import { TodayPage } from "./Today";
 import { Settings } from "./Settings";
 import { LocalEntry } from "./LocalMode";
-import { stopBrowserImports } from "./BrowserImport";
 import {TimetableImportHost} from "./TimetableImportPanel";
 import {ReminderLinkPanel} from "./ReminderLinkPanel";
 import { AfterClassCheckin } from "./AfterClass";
@@ -161,7 +160,6 @@ function Workspace({ local = false }: { local?: boolean }) {
             <Button
               variant="outline"
               onClick={async () => {
-                await stopBrowserImports(me.data!.id);
                 await api("/auth/logout", { method: "POST" });
                 q.clear();
               }}

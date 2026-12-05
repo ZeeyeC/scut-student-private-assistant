@@ -36,7 +36,6 @@ class MacInitializationTests(unittest.TestCase):
         for path in (
             "backend/uv.lock",
             "frontend/package-lock.json",
-            "extension/package-lock.json",
             "scripts/build-desktop.py",
             "scripts/package-desktop.py",
             "config/scut-undergraduate-2026-10-14.json",
@@ -53,7 +52,6 @@ class MacInitializationTests(unittest.TestCase):
         )
         self.write(APP / "Frameworks/libpython3.12.dylib")
         self.write(APP / "Resources/frontend/dist/index.html")
-        self.write(APP / "Resources/extension/.output/chrome-mv3/manifest.json")
 
     def bash(self, body, *arguments):
         return subprocess.run(
@@ -99,10 +97,10 @@ if [ "$1" = 'sync' ] && [ -f "$FIXTURE_ROOT/fail-sync" ]; then exit 17; fi
 if [ "$1" = 'run' ]; then
     if [ -f "$FIXTURE_ROOT/fail-build" ]; then exit 23; fi
     app="$FIXTURE_ROOT/dist/desktop/课间助手.app/Contents"
-    mkdir -p "$app/MacOS" "$app/Frameworks" "$app/Resources/frontend/dist" "$app/Resources/extension/.output/chrome-mv3"
+    mkdir -p "$app/MacOS" "$app/Frameworks" "$app/Resources/frontend/dist"
     printf '#!/bin/bash\\ncase "${1:-}" in --help) if [ -f "$FIXTURE_ROOT/fail-runtime" ]; then exit 29; fi; exit 0;; esac\\nprintf "%%s\\\\n" "$@" > "$FIXTURE_ROOT/launched"\\n' > "$app/MacOS/CampusCompanion"
     chmod +x "$app/MacOS/CampusCompanion"
-    touch "$app/Frameworks/libpython3.12.dylib" "$app/Resources/frontend/dist/index.html" "$app/Resources/extension/.output/chrome-mv3/manifest.json"
+    touch "$app/Frameworks/libpython3.12.dylib" "$app/Resources/frontend/dist/index.html"
 fi
 """,
             True,
